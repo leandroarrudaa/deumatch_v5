@@ -1,6 +1,10 @@
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import * as db from './db';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(express.json());
@@ -283,15 +287,23 @@ Responda APENAS com o texto do resumo tático, sem explicações adicionais.`;
 async function startServer() {
   await db.seedDatabase();
 
-  const vite = await createViteServer({
-    server: { middlewareMode: true },
-    appType: 'spa',
-  });
-
-  app.use(vite.middlewares);
+  if (process.env.NODE_ENV === 'production') {
+    const distPath = path.join(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
 
   app.listen(5000, '0.0.0.0', () => {
-    console.log('Server running on http://0.0.0.0:5000');
+    console.log(`Server running on http://0.0.0.0:5000 (${process.env.NODE_ENV || 'development'})`);
   });
 }
 
