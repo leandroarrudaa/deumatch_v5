@@ -344,6 +344,126 @@ export const generateArenaFeedback = (candidate: Candidate, arenaSubmission: Are
   return feedback;
 };
 
+// --- BEHAVIORAL HUB ANALYSIS (Practical day-to-day interpretation) ---
+
+export interface BehavioralInsight {
+  category: string;
+  title: string;
+  description: string;
+  type: 'potency' | 'attention' | 'neutral';
+}
+
+export const generateBehavioralHub = (candidate: Candidate): { insights: BehavioralInsight[], dailyBehavior: string, potencyZones: string[], attentionPoints: string[] } => {
+  const sub = candidate.subTraits || calculateSubTraits(candidate.bigFive);
+  const bf = candidate.bigFive;
+  
+  const insights: BehavioralInsight[] = [];
+  const potencyZones: string[] = [];
+  const attentionPoints: string[] = [];
+
+  if (sub.influencia > 70) {
+    insights.push({ category: 'Comunicação', title: 'Persuasão Natural', description: 'Domina o frame da conversa e conduz o prospect sem parecer agressivo. Consegue reframing de objeções com fluidez.', type: 'potency' });
+    potencyZones.push('Negociação e contorno de objeções complexas');
+  }
+  if (sub.influencia < 40) {
+    insights.push({ category: 'Comunicação', title: 'Assertividade Limitada', description: 'Tende a aceitar o "não" do cliente muito rápido. Precisa de scripts estruturados e treino de persistência controlada.', type: 'attention' });
+    attentionPoints.push('Pode desistir cedo demais em negociações de pressão');
+  }
+
+  if (sub.energia > 70) {
+    insights.push({ category: 'Ritmo', title: 'Motor Ligado', description: 'Mantém um volume alto de atividades diárias (calls, e-mails, reuniões) sem fadiga perceptível. Ideal para operações de alta cadência.', type: 'potency' });
+    potencyZones.push('Operações de alto volume e prospecção ativa');
+  }
+  if (sub.energia < 40) {
+    insights.push({ category: 'Ritmo', title: 'Bateria Limitada', description: 'Rende melhor com foco em poucas contas estratégicas. Alto volume de cold calls drena rapidamente sua energia.', type: 'attention' });
+    attentionPoints.push('Não é ideal para operações de alto volume diário');
+  }
+
+  if (sub.autodisciplina > 75) {
+    insights.push({ category: 'Execução', title: 'Relógio Suíço', description: 'CRM atualizado, follow-ups no horário, cadências respeitadas. Não precisa de microgerenciamento para manter a máquina funcionando.', type: 'potency' });
+    potencyZones.push('Gestão de pipeline e processos estruturados');
+  }
+  if (sub.autodisciplina < 40) {
+    insights.push({ category: 'Execução', title: 'Desorganização Tática', description: 'CRM será uma batalha constante. Ele fecha vendas, mas o gestor não saberá como. Precisa de Sales Ops forte ou cobrança sistemática.', type: 'attention' });
+    attentionPoints.push('CRM e registro de atividades serão um desafio constante');
+  }
+
+  if (sub.confronto > 65) {
+    insights.push({ category: 'Negociação', title: 'Não Foge do Conflito', description: 'Encara objeções de frente sem recuar. Sustenta negociações duras com C-Levels e Compras sem ceder a pressão emocional.', type: 'potency' });
+    potencyZones.push('Negociações com stakeholders de alto nível');
+  }
+  if (sub.confronto < 35) {
+    insights.push({ category: 'Negociação', title: 'Evita Confronto', description: 'Tende a dar descontos prematuros ou aceitar condições desfavoráveis para evitar tensão. Precisa de treinamento de ancoragem de preço.', type: 'attention' });
+    attentionPoints.push('Pode ceder margem para evitar tensão com o cliente');
+  }
+
+  if (sub.competicao > 70) {
+    insights.push({ category: 'Motivação', title: 'Instinto Competitivo', description: 'Rankings, premiações e competições internas são combustível puro. Ele quer ser o #1 e usará isso como motor diário.', type: 'potency' });
+    potencyZones.push('Ambientes competitivos com metas agressivas');
+  }
+
+  if (sub.sensibilidade > 75) {
+    insights.push({ category: 'Relacionamento', title: 'Radar Emocional', description: 'Percebe nuances que outros vendedores ignoram. Detecta insatisfação não-verbal do cliente e age preventivamente.', type: 'potency' });
+    potencyZones.push('Customer Success e gestão de contas-chave');
+  }
+  if (sub.sensibilidade > 80) {
+    insights.push({ category: 'Relacionamento', title: 'Absorve Emoções', description: 'Pode internalizar os problemas do cliente como se fossem seus. Risco de burnout em ambientes de alta pressão emocional.', type: 'attention' });
+    attentionPoints.push('Vulnerável a burnout em ambientes emocionalmente intensos');
+  }
+
+  if (sub.impulsividade > 65) {
+    insights.push({ category: 'Risco', title: 'Gatilho Rápido', description: 'Toma decisões sob pressão sem pensar duas vezes. Pode prometer features que não existem ou dar descontos sem aprovação.', type: 'attention' });
+    attentionPoints.push('Pode fazer overpromising para fechar o deal rápido');
+  }
+
+  if (sub.planejado > 70) {
+    insights.push({ category: 'Estratégia', title: 'Pensador Tático', description: 'Planeja a abordagem antes de cada call. Monta mapas de stakeholders e cronogramas de influência com precisão.', type: 'potency' });
+    potencyZones.push('Vendas complexas com múltiplos decisores');
+  }
+
+  if (sub.vulnerabilidade > 65) {
+    insights.push({ category: 'Resiliência', title: 'Sensível a Rejeição', description: 'Sequências de "nãos" afetam diretamente seu humor e produtividade. Precisa de gestor que atue como escudo emocional.', type: 'attention' });
+    attentionPoints.push('Sequências de rejeição impactam diretamente a produtividade');
+  }
+  if (sub.vulnerabilidade < 30) {
+    insights.push({ category: 'Resiliência', title: 'Blindagem Emocional', description: 'Processa rejeição como dado estatístico. Mantém cadência de prospecção estável independente dos resultados do dia anterior.', type: 'potency' });
+    potencyZones.push('Prospecção fria e ambientes de alta rejeição');
+  }
+
+  if (sub.ambicao > 80) {
+    insights.push({ category: 'Carreira', title: 'Fome de Crescimento', description: 'Não se contenta com a posição atual. Quer virar líder, sócio ou abrir o próprio negócio. Use isso como alavanca motivacional.', type: 'potency' });
+    potencyZones.push('Posições com plano de carreira claro e agressivo');
+  }
+
+  if (sub.imaginacao > 70 && sub.abertura > 70) {
+    insights.push({ category: 'Criatividade', title: 'Inventor de Soluções', description: 'Cria abordagens de venda que não estão no playbook. Ideal para produtos novos ou mercados inexplorados onde o script não existe.', type: 'potency' });
+    potencyZones.push('Vendas de produtos inovadores e mercados novos');
+  }
+
+  if (sub.sociabilidade > 75) {
+    insights.push({ category: 'Social', title: 'Conector de Pessoas', description: 'Constrói rede de contatos organicamente. Sabe quem conhece quem e usa isso para abrir portas com introduções quentes.', type: 'potency' });
+    potencyZones.push('Networking e geração de leads por indicação');
+  }
+
+  if (sub.perfeccionismo > 80) {
+    insights.push({ category: 'Qualidade', title: 'Obsessão pelo Detalhe', description: 'Propostas impecáveis, follow-ups cirúrgicos. Mas pode travar antes de enviar porque "não está perfeito ainda".', type: 'neutral' });
+  }
+
+  let dailyBehavior = "";
+  
+  if (bf.extraversion > 70 && bf.conscientiousness > 70) {
+    dailyBehavior = `No dia a dia, ${candidate.name} será o primeiro a chegar e o último a desligar. Começa o dia organizando o pipeline, prioriza os deals quentes, e executa com disciplina. Nas reuniões, domina a sala sem ser arrogante. Mantém o CRM atualizado e entrega relatórios sem ser cobrado. É o vendedor que o gestor sonha em ter: produtivo, previsível e ambicioso.`;
+  } else if (bf.extraversion > 70 && bf.conscientiousness < 50) {
+    dailyBehavior = `No dia a dia, ${candidate.name} opera em ondas de intensidade. Terá dias de performance explosiva onde fecha 3 deals antes do almoço, seguidos de dias onde mal atualiza o CRM. Seu forte é a improvisação e o carisma, não a rotina. Funciona melhor quando tem liberdade para escolher seus horários e métodos. O gestor precisa ser flexível com o "como" desde que o "resultado" apareça.`;
+  } else if (bf.extraversion < 50 && bf.conscientiousness > 70) {
+    dailyBehavior = `No dia a dia, ${candidate.name} é uma máquina silenciosa de execução. Não é o mais barulhento do time, mas é o mais consistente. Prepara-se meticulosamente antes de cada call, pesquisa o prospect no LinkedIn, lê o relatório anual da empresa. Seus e-mails são cirúrgicos e seus follow-ups são impecáveis. O risco é a lentidão para iniciar novas conversas frias.`;
+  } else {
+    dailyBehavior = `No dia a dia, ${candidate.name} adota um ritmo equilibrado, alternando entre atividades de prospecção e gestão de pipeline. Não é extremo em nenhuma direção, o que o torna adaptável a diferentes contextos de venda. Precisa de um ambiente que combine estrutura com flexibilidade para performar no seu melhor.`;
+  }
+
+  return { insights, dailyBehavior, potencyZones, attentionPoints };
+};
+
 // ... keep existing exports for compatibility if needed ...
 export const generateAIAnalysis = (scores: BigFiveProfile, name: string) => {
     const subTraits = calculateSubTraits(scores);
