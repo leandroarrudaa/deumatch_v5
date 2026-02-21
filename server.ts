@@ -18,41 +18,60 @@ app.post('/api/generate-mandate', async (req, res) => {
 
   const prompt = buildTacticalMandatePrompt(jobData);
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 500,
-            topP: 0.9,
-          }
-        })
+  const maxRetries = 3;
+  const baseDelay = 2000;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      if (attempt > 0) {
+        const delay = baseDelay * Math.pow(2, attempt - 1);
+        console.log(`Retry attempt ${attempt}/${maxRetries}, waiting ${delay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
       }
-    );
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      console.error('Gemini API error:', response.status, errorData);
-      return res.status(response.status).json({ error: `Erro da API Gemini (${response.status})` });
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.7,
+              maxOutputTokens: 500,
+              topP: 0.9,
+            }
+          })
+        }
+      );
+
+      if (response.status === 429) {
+        console.warn(`Gemini API rate limited (429), attempt ${attempt + 1}/${maxRetries + 1}`);
+        if (attempt < maxRetries) continue;
+        return res.status(429).json({ error: 'A API do Gemini está temporariamente sobrecarregada. Aguarde alguns segundos e tente novamente editando a vaga.' });
+      }
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        console.error('Gemini API error:', response.status, errorData);
+        return res.status(response.status).json({ error: `Erro da API Gemini (${response.status})` });
+      }
+
+      const data = await response.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+      if (!text) {
+        console.error('Gemini API returned empty response:', data);
+        return res.status(500).json({ error: 'Resposta vazia da API Gemini.' });
+      }
+
+      return res.json({ mandate: text.trim() });
+    } catch (error) {
+      console.error(`Gemini API call failed (attempt ${attempt + 1}):`, error);
+      if (attempt === maxRetries) {
+        return res.status(500).json({ error: 'Erro de conexão com a API Gemini.' });
+      }
     }
-
-    const data = await response.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!text) {
-      console.error('Gemini API returned empty response:', data);
-      return res.status(500).json({ error: 'Resposta vazia da API Gemini.' });
-    }
-
-    res.json({ mandate: text.trim() });
-  } catch (error) {
-    console.error('Gemini API call failed:', error);
-    res.status(500).json({ error: 'Erro de conexão com a API Gemini.' });
   }
 });
 

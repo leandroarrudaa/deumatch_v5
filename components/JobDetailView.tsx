@@ -95,6 +95,11 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ job, candidate, on
                          <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
                          <p className="text-white font-medium text-lg opacity-90">Gerando resumo tático com IA...</p>
                        </div>
+                     ) : job.tacticalMandate?.startsWith('Erro') || job.tacticalMandate?.startsWith('A API') ? (
+                       <div className="flex items-center gap-3">
+                         <p className="text-white/80 font-medium text-base">{job.tacticalMandate}</p>
+                         {onEdit && <button onClick={onEdit} className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-lg text-sm font-bold transition-colors whitespace-nowrap">Tentar Novamente</button>}
+                       </div>
                      ) : (
                        <p className="text-white font-medium text-lg md:text-xl leading-relaxed opacity-100 drop-shadow-sm">
                            {job.tacticalMandate}
