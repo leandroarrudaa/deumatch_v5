@@ -10,10 +10,11 @@ import {
 
 interface JobDetailViewProps {
   job: Job;
-  candidate?: Candidate; // If present, we are in "Match Mode"
+  candidate?: Candidate;
   onEdit?: () => void;
   onAddCandidate?: () => void;
   onCancel?: () => void;
+  isGeneratingMandate?: boolean;
 }
 
 // Helper to simulate data if missing (Fallback for old jobs/mock data)
@@ -52,7 +53,7 @@ const getSafeData = (job: Job) => {
     };
 };
 
-export const JobDetailView: React.FC<JobDetailViewProps> = ({ job, candidate, onEdit, onAddCandidate, onCancel }) => {
+export const JobDetailView: React.FC<JobDetailViewProps> = ({ job, candidate, onEdit, onAddCandidate, onCancel, isGeneratingMandate }) => {
   const { icp, techStack, dailyRoutine, productSolution, idealProfile } = getSafeData(job);
 
   return (
@@ -79,9 +80,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ job, candidate, on
         </div>
 
         {/* TACTICAL MANDATE BANNER */}
-        {job.tacticalMandate && (
+        {(job.tacticalMandate || isGeneratingMandate) && (
             <div className="bg-gradient-to-r from-[#FF7F47] to-[#FF0072] rounded-xl p-6 md:p-8 shadow-lg mb-8 relative overflow-hidden group">
-                 {/* Decorative background elements */}
                  <div className="absolute top-0 right-0 p-12 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl group-hover:bg-white/20 transition-all"></div>
                  <div className="absolute bottom-0 left-0 p-8 bg-black/10 rounded-full -ml-12 -mb-12 blur-xl"></div>
                  
@@ -90,9 +90,16 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({ job, candidate, on
                          <Target className="text-white" size={20} />
                          <h3 className="text-white font-bold text-xs uppercase tracking-[0.2em] opacity-90">Resumo Tático da Vaga</h3>
                      </div>
-                     <p className="text-white font-medium text-lg md:text-xl leading-relaxed opacity-100 drop-shadow-sm">
-                         {job.tacticalMandate}
-                     </p>
+                     {isGeneratingMandate && !job.tacticalMandate ? (
+                       <div className="flex items-center gap-3">
+                         <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
+                         <p className="text-white font-medium text-lg opacity-90">Gerando resumo tático com IA...</p>
+                       </div>
+                     ) : (
+                       <p className="text-white font-medium text-lg md:text-xl leading-relaxed opacity-100 drop-shadow-sm">
+                           {job.tacticalMandate}
+                       </p>
+                     )}
                  </div>
             </div>
         )}

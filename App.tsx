@@ -2,7 +2,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { MOCK_JOBS, MOCK_CANDIDATES } from './services/mockData';
 import { calculateMatch } from './services/matchLogic';
-import { generateAIAnalysis, generateTacticalMandate } from './services/aiSimulation'; 
+import { generateAIAnalysis } from './services/aiSimulation'; 
+import { generateTacticalMandateFromGemini } from './services/geminiService';
 import { Job, Candidate, Application, ApplicationStatus, MatchResult, Role, Seniority, BigFiveProfile } from './types';
 import { JobCard } from './components/JobCard';
 import { CandidateCard } from './components/CandidateCard';
@@ -78,6 +79,7 @@ const App: React.FC = () => {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [isAddJobModalOpen, setIsAddJobModalOpen] = useState(false);
   const [isAddCandidateModalOpen, setIsAddCandidateModalOpen] = useState(false);
+  const [isGeneratingMandate, setIsGeneratingMandate] = useState(false);
   const [candidateToInvite, setCandidateToInvite] = useState<Candidate | null>(null);
   const [candidateDetail, setCandidateDetail] = useState<{ candidate: Candidate, match?: MatchResult, status?: ApplicationStatus } | null>(null);
 
@@ -234,29 +236,41 @@ const App: React.FC = () => {
   const openAddCandidateModal = () => { setEditingCandidate(undefined); setIsAddCandidateModalOpen(true); };
   const openEditCandidateModal = (candidate: Candidate) => { setEditingCandidate(candidate); setIsAddCandidateModalOpen(true); };
 
-  const handleSaveJob = (jobData: any) => {
-    // Generate AI Mandate
-    const mandate = generateTacticalMandate(jobData);
-    const updatedJob = { ...jobData, tacticalMandate: mandate };
-
-    if (editingJob) {
-       setJobs(prev => prev.map(j => j.id === jobData.id ? updatedJob : j));
-       alert("Vaga atualizada com sucesso! Novo Mandato Tático gerado.");
-    } else {
-       const newJob: Job = {
-         id: `j${Date.now()}`,
-         ...updatedJob,
-         challenges: [], 
-         requiredSkills: typeof jobData.requiredSkills === 'string' ? jobData.requiredSkills.split(',').map((s:string) => s.trim()) : jobData.requiredSkills,
-         cultureFit: typeof jobData.cultureFit === 'string' ? jobData.cultureFit.split(',').map((s:string) => s.trim()) : jobData.cultureFit,
-         active: true,
-         postedAt: new Date().toISOString()
-       };
-       setJobs(prev => [newJob, ...prev]);
-       alert("Vaga criada com sucesso! Mandato Tático gerado.");
-    }
+  const handleSaveJob = async (jobData: any) => {
     setIsAddJobModalOpen(false);
     setEditingJob(undefined);
+    setIsGeneratingMandate(true);
+
+    const jobId = editingJob ? jobData.id : `j${Date.now()}`;
+    const processedJob: Job = {
+      id: jobId,
+      ...jobData,
+      challenges: jobData.challenges || [],
+      requiredSkills: typeof jobData.requiredSkills === 'string' ? jobData.requiredSkills.split(',').map((s:string) => s.trim()) : jobData.requiredSkills,
+      cultureFit: typeof jobData.cultureFit === 'string' ? jobData.cultureFit.split(',').map((s:string) => s.trim()) : jobData.cultureFit,
+      active: jobData.active !== undefined ? jobData.active : true,
+      postedAt: jobData.postedAt || new Date().toISOString(),
+      tacticalMandate: editingJob ? jobData.tacticalMandate : undefined,
+    };
+
+    if (editingJob) {
+      setJobs(prev => prev.map(j => j.id === jobId ? processedJob : j));
+    } else {
+      setJobs(prev => [processedJob, ...prev]);
+    }
+
+    setSelectedJobId(jobId);
+    setJobViewMode('details');
+
+    try {
+      const mandate = await generateTacticalMandateFromGemini(processedJob);
+      setJobs(prev => prev.map(j => j.id === jobId ? { ...j, tacticalMandate: mandate } : j));
+    } catch (error) {
+      console.error('Failed to generate tactical mandate:', error);
+      setJobs(prev => prev.map(j => j.id === jobId ? { ...j, tacticalMandate: 'Erro ao gerar o resumo tático. Edite a vaga para tentar novamente.' } : j));
+    } finally {
+      setIsGeneratingMandate(false);
+    }
   };
 
   const handleSaveCandidate = (data: any) => {
@@ -435,7 +449,7 @@ const App: React.FC = () => {
                 {jobViewMode === 'details' && (
                     <div className="flex-1 animate-in fade-in slide-in-from-bottom-2 duration-300">
                         {/* Replaced inline Job Details with reusable component */}
-                        <JobDetailView job={selectedJob} onEdit={openEditJobModal} />
+                        <JobDetailView job={selectedJob} onEdit={openEditJobModal} isGeneratingMandate={isGeneratingMandate} />
                     </div>
                 )}
                 {jobViewMode === 'pipeline' && (

@@ -21,12 +21,14 @@ Preferred communication style: Simple, everyday language.
 
 ## System Architecture
 
-### Frontend-Only SPA
-- **Framework:** React 19 with TypeScript, built with Vite
+### Architecture
+- **Frontend:** React 19 SPA with TypeScript, built with Vite (served via Express middleware)
+- **Backend:** Express server (`server.ts`) running on port 5000, serves the Vite app and provides API endpoints
 - **Styling:** Tailwind CSS loaded via CDN (`cdn.tailwindcss.com`), with custom brand colors (orange `#FF7F47`, pink `#FF0072`, dark grey `#404040`) and Inter font
 - **Icons:** Lucide React for all iconography
 - **State Management:** React `useState` and `useMemo` hooks — no external state library. All state lives in `App.tsx` as the top-level orchestrator
-- **No backend or database** — all data is in-memory using mock data from `services/mockData.ts`
+- **Data Storage:** All data is in-memory using mock data from `services/mockData.ts` (no database)
+- **AI Integration:** Gemini 2.0 Flash API called server-side via `/api/generate-mandate` endpoint for generating tactical job summaries
 
 ### Key Architectural Decisions
 
@@ -57,7 +59,7 @@ Preferred communication style: Simple, everyday language.
 
 6. **Routing:** No router library — navigation is handled via state (`activeTab`, modal visibility flags) in `App.tsx`
 
-7. **Gemini API Key:** The Vite config exposes `GEMINI_API_KEY` as `process.env.API_KEY`, but the current codebase does not appear to make actual Gemini API calls — AI analysis is simulated locally. The key is prepared for future integration.
+7. **Gemini API Integration:** The `GEMINI_API_KEY` secret is used server-side only (in `server.ts`). The `/api/generate-mandate` endpoint calls Gemini 2.0 Flash to auto-generate a "Resumo Tático da Vaga" whenever a new job is created or edited. The API key is never exposed to the client.
 
 ### Data Model (defined in `types.ts`)
 - **Job:** Role, seniority, location, salary range, company details, ICP, tech stack, daily routine, psychometric requirements
@@ -70,18 +72,20 @@ Preferred communication style: Simple, everyday language.
 
 ### Runtime Dependencies
 - **React 19** + **React DOM** — UI framework
+- **Express** — Backend HTTP server
 - **Lucide React** — Icon library
 - **jsPDF** — Client-side PDF generation for candidate reports
 
 ### Dev Dependencies
-- **Vite 6** — Build tool and dev server (port 5000)
+- **Vite 6** — Build tool and dev server (served via Express middleware)
 - **@vitejs/plugin-react** — React Fast Refresh
 - **TypeScript 5.8** — Type checking
+- **tsx** — TypeScript execution for server.ts
 
 ### External APIs
 - **IBGE API** (`servicodados.ibge.gov.br`) — Fetches Brazilian states and cities for location dropdowns. Results are cached in memory to minimize requests.
 - **UI Avatars** (`ui-avatars.com`) — Generates avatar images from initials for mock candidate data
-- **Gemini API** — API key is configured in Vite but not actively used in current code. Prepared for future AI integration via `.env.local`.
+- **Gemini 2.0 Flash API** — Called server-side to generate tactical job summaries ("Resumo Tático da Vaga") when jobs are created or edited.
 
 ### No Database
 The application currently has no persistent storage. All data lives in React state initialized from `services/mockData.ts`. If adding persistence, the data model in `types.ts` should guide schema design.
