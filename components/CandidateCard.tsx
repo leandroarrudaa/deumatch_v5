@@ -8,6 +8,7 @@ import { calculateMatch } from '../services/matchLogic';
 import { BigFiveRadar } from './BigFiveRadar';
 import { CandidateDossier } from './CandidateDossier';
 import { generateCandidatePDF } from '../services/pdfGenerator';
+import { generateArenaFeedback } from '../services/aiSimulation';
 import { Modal } from './Modal';
 import { 
   MapPin, 
@@ -36,7 +37,16 @@ import {
   Quote,
   ListChecks,
   Search,
-  Printer
+  Printer,
+  Swords,
+  Trophy,
+  Shield,
+  ChevronRight,
+  Flame,
+  Sparkles,
+  TrendingUp,
+  BarChart3,
+  Eye
 } from 'lucide-react';
 
 interface CandidateCardProps {
@@ -50,101 +60,51 @@ interface CandidateCardProps {
   onJobClick?: (jobId: string) => void;
 }
 
-// --- Helper for Archetype Visuals ---
 const getArchetypeConfig = (archetype: string) => {
-    if (archetype.includes('Hunter')) return { icon: Crosshair, color: 'text-brand-primary', bg: 'bg-orange-50', border: 'border-orange-100', desc: 'Focado em resultados rápidos, prospecção e volume.' };
-    if (archetype.includes('Closer')) return { icon: Award, color: 'text-brand-secondary', bg: 'bg-pink-50', border: 'border-pink-100', desc: 'Especialista em negociação, fechamento e influência.' };
-    if (archetype.includes('Diplomata') || archetype.includes('Helper')) return { icon: Heart, color: 'text-rose-500', bg: 'bg-rose-50', border: 'border-rose-100', desc: 'Focado em relacionamento, empatia e retenção.' };
-    if (archetype.includes('Aprendiz')) return { icon: Lightbulb, color: 'text-blue-500', bg: 'bg-blue-50', border: 'border-blue-100', desc: 'Curioso, ágil e com alto potencial de desenvolvimento.' };
-    if (archetype.includes('Analista') || archetype.includes('Lógico')) return { icon: Scale, color: 'text-cyan-500', bg: 'bg-cyan-50', border: 'border-cyan-100', desc: 'Metódico, organizado e orientado a dados.' };
-    return { icon: User, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-200', desc: 'Perfil equilibrado e adaptável.' };
+    if (archetype.includes('Hunter')) return { icon: Crosshair, color: 'text-brand-primary', bg: 'bg-orange-50', border: 'border-orange-100', gradient: 'from-orange-500 to-red-500', desc: 'Focado em resultados rápidos, prospecção e volume.' };
+    if (archetype.includes('Closer')) return { icon: Award, color: 'text-brand-secondary', bg: 'bg-pink-50', border: 'border-pink-100', gradient: 'from-pink-500 to-rose-600', desc: 'Especialista em negociação, fechamento e influência.' };
+    if (archetype.includes('Diplomata') || archetype.includes('Helper')) return { icon: Heart, color: 'text-rose-500', bg: 'bg-rose-50', border: 'border-rose-100', gradient: 'from-rose-500 to-pink-500', desc: 'Focado em relacionamento, empatia e retenção.' };
+    if (archetype.includes('Aprendiz')) return { icon: Lightbulb, color: 'text-blue-500', bg: 'bg-blue-50', border: 'border-blue-100', gradient: 'from-blue-500 to-cyan-500', desc: 'Curioso, ágil e com alto potencial de desenvolvimento.' };
+    if (archetype.includes('Analista') || archetype.includes('Lógico')) return { icon: Scale, color: 'text-cyan-500', bg: 'bg-cyan-50', border: 'border-cyan-100', gradient: 'from-cyan-500 to-teal-500', desc: 'Metódico, organizado e orientado a dados.' };
+    return { icon: User, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-200', gradient: 'from-slate-500 to-slate-600', desc: 'Perfil equilibrado e adaptável.' };
 };
 
-// --- Helper to Generate the 30 Facets based on Big 5 Scores (Simulation) ---
-// UPDATED: Now ensures integers via Math.round
-const generateFacets = (scores: BigFiveProfile) => {
-    // Helper to randomize slightly around the main trait score but keep it realistic
-    // And ensure it stays between 0-100 and is an INTEGER.
-    const randomize = (base: number, variance = 15) => {
-        const val = base + (Math.random() * variance * 2 - variance);
-        return Math.round(Math.min(100, Math.max(0, val)));
-    };
-    
-    return {
-        openness: [
-            { label: 'Imaginação', val: randomize(scores.openness) },
-            { label: 'Interesses Artísticos', val: randomize(scores.openness - 15) }, // Sales usually lower here
-            { label: 'Emocionalidade', val: randomize(scores.openness) },
-            { label: 'Aventura', val: randomize(scores.openness + 10) }, // Sales usually higher
-            { label: 'Intelecto', val: randomize(scores.openness + 5) },
-            { label: 'Liberalismo', val: randomize(scores.openness) }
-        ],
-        conscientiousness: [
-            { label: 'Autoeficácia', val: randomize(scores.conscientiousness) },
-            { label: 'Ordem', val: randomize(scores.conscientiousness + 5) },
-            { label: 'Senso de Dever', val: randomize(scores.conscientiousness) },
-            { label: 'Esforço de Realização', val: randomize(scores.conscientiousness + 10) }, // Critical for sales
-            { label: 'Autodisciplina', val: randomize(scores.conscientiousness + 5) },
-            { label: 'Prudência', val: randomize(scores.conscientiousness) }
-        ],
-        extraversion: [
-            { label: 'Cordialidade', val: randomize(scores.extraversion) },
-            { label: 'Gregarismo', val: randomize(scores.extraversion + 5) },
-            { label: 'Assertividade', val: randomize(scores.extraversion + 15) }, // Critical for sales
-            { label: 'Atividade', val: randomize(scores.extraversion) },
-            { label: 'Busca de Excitação', val: randomize(scores.extraversion + 5) },
-            { label: 'Emoções Positivas', val: randomize(scores.extraversion) }
-        ],
-        agreeableness: [
-            { label: 'Confiança', val: randomize(scores.agreeableness) },
-            { label: 'Moralidade', val: randomize(scores.agreeableness + 5) },
-            { label: 'Altruísmo', val: randomize(scores.agreeableness) },
-            { label: 'Cooperação', val: randomize(scores.agreeableness + 10) },
-            { label: 'Modéstia', val: randomize(scores.agreeableness - 10) }, // Sales often lower modesty
-            { label: 'Simpatia', val: randomize(scores.agreeableness) }
-        ],
-        stability: [ // Neuroticismo Invertido
-            { label: 'Calma', val: randomize(scores.stability) },
-            { label: 'Controle da Raiva', val: randomize(scores.stability + 5) },
-            { label: 'Otimismo', val: randomize(scores.stability) }, // Low depression
-            { label: 'Segurança Social', val: randomize(scores.stability + 10) }, // Low self-consciousness
-            { label: 'Moderação', val: randomize(scores.stability + 5) }, // Low impulsiveness
-            { label: 'Resiliência', val: randomize(scores.stability + 15) } // Low vulnerability
-        ]
-    };
+const getTierConfig = (tier: string) => {
+    if (tier === 'elite') return { label: 'Elite', bg: 'bg-emerald-500', text: 'text-white', icon: Trophy, glow: 'shadow-emerald-500/30' };
+    if (tier === 'intermediate') return { label: 'Bom', bg: 'bg-amber-400', text: 'text-amber-900', icon: Shield, glow: 'shadow-amber-400/30' };
+    return { label: 'Básico', bg: 'bg-red-400', text: 'text-white', icon: AlertTriangle, glow: 'shadow-red-400/30' };
 };
 
-const FacetGroup = ({ title, color, facets }: { title: string, color: string, facets: {label: string, val: number}[] }) => (
-    <div className="mb-5 last:mb-0">
-        <h5 className={`text-[11px] font-black uppercase tracking-widest mb-3 ${color}`}>{title}</h5>
-        <div className="space-y-2.5">
-            {facets.map((f, i) => (
-                <div key={i} className="flex items-center justify-between text-xs group">
-                    <span className="text-slate-600 truncate mr-2 w-32 font-medium group-hover:text-brand-dark transition-colors">{f.label}</span>
-                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        {/* Using Brand Primary for the bar fill to maintain consistency unless overridden */}
-                        <div className={`h-full rounded-full bg-brand-primary opacity-80`} style={{ width: `${f.val}%` }}></div>
-                    </div>
-                    {/* Number Formatting: No decimals, darker color */}
-                    <span className="ml-3 w-8 text-right font-bold text-brand-dark tabular-nums">{Math.round(f.val)}%</span>
-                </div>
-            ))}
+const StatPill = ({ label, value, icon: Icon, color = 'text-slate-600' }: { label: string, value: string | number, icon: any, color?: string }) => (
+    <div className="flex items-center gap-2 px-3 py-2 bg-white/60 backdrop-blur-sm rounded-xl border border-white/80">
+        <Icon size={14} className={color} />
+        <div className="flex flex-col">
+            <span className="text-[9px] font-bold text-slate-400 uppercase leading-none">{label}</span>
+            <span className="text-xs font-black text-slate-700 leading-tight">{value}</span>
         </div>
     </div>
 );
 
+const BigFiveBar = ({ label, value, color }: { label: string, value: number, color: string }) => (
+    <div className="group">
+        <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-500 group-hover:text-slate-700 transition-colors">{label}</span>
+            <span className="text-[11px] font-black text-slate-700 tabular-nums">{Math.round(value)}%</span>
+        </div>
+        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div className={`h-full rounded-full ${color} transition-all duration-700`} style={{ width: `${value}%` }}></div>
+        </div>
+    </div>
+);
 
 export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, matchResult, status, onClick, onEdit, actions, variant = 'summary', onJobClick }) => {
   
-  // File Upload State & Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [resumeFileName, setResumeFileName] = useState<string | null>(candidate.resumeUrl ? candidate.resumeUrl.split('/').pop() || 'Currículo.pdf' : null);
   const [resumeFileUrl, setResumeFileUrl] = useState<string | null>(candidate.resumeUrl || null);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [isDossierOpen, setIsDossierOpen] = useState(false); // State for Dossier Modal
-
-  // Derived Facets with integers
-  const facets = useMemo(() => generateFacets(candidate.bigFive), [candidate.bigFive]);
+  const [isDossierOpen, setIsDossierOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<'profile' | 'psycho' | 'arena'>('profile');
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -169,7 +129,6 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, matchRe
 
   const handleDownloadPDF = () => {
       setIsDownloading(true);
-      // Trigger PDF generation
       generateCandidatePDF(candidate, matchResult);
       setTimeout(() => { setIsDownloading(false); }, 1500);
   };
@@ -203,8 +162,6 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, matchRe
       return null;
   };
 
-  // --- RENDERS ---
-
   if (variant === 'list') {
     return (
       <div onClick={onClick} className="group flex items-center px-6 py-4 bg-white border-b border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer first:rounded-t-xl last:rounded-b-xl relative">
@@ -237,30 +194,70 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, matchRe
   }
 
   if (variant === 'summary') {
+    const arenaPercent = candidate.arenaSubmission ? Math.round((candidate.arenaSubmission.totalScore / (candidate.arenaSubmission.maxScore || 1)) * 100) : null;
     return (
-      <div onClick={onClick} className="bg-white rounded-2xl border border-slate-200 p-4 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer group flex flex-col items-center text-center h-full relative overflow-hidden">
-        <div className="absolute inset-0 bg-slate-50 opacity-0 group-hover:opacity-50 transition-opacity pointer-events-none"></div>
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-transparent via-slate-200 to-transparent group-hover:via-brand-primary transition-all"></div>
-        {onEdit && (<button onClick={(e) => { e.stopPropagation(); onEdit(candidate); }} className="absolute top-3 left-3 text-slate-300 hover:text-brand-primary p-1 bg-white/50 rounded-full hover:bg-white z-10"><Edit size={14} /></button>)}
-        {candidate.sincerityScore < 70 && (<div className="absolute top-3 right-3 text-red-500" title="Alerta de Sinceridade"><AlertTriangle size={16} /></div>)}
-        <div className="relative mb-3 mt-1"><div className="w-16 h-16 rounded-full p-1 bg-gradient-to-br from-slate-100 to-slate-200 group-hover:from-brand-primary group-hover:to-brand-secondary transition-colors shadow-sm"><img src={candidate.avatarUrl} className="w-full h-full rounded-full object-cover bg-white" alt={candidate.name} /></div><div className="absolute -bottom-1 -right-1 bg-white rounded-full p-0.5 shadow-sm border border-slate-100"><Badge label={candidate.seniority.charAt(0)} variant="outline" className="text-[10px] h-5 w-5 flex items-center justify-center px-0 bg-slate-50" /></div></div>
-        <h3 className="font-bold text-brand-dark text-base group-hover:text-brand-primary transition-colors truncate w-full px-1 mb-1">{candidate.name}</h3><p className="text-xs text-brand-primary font-bold mb-3 uppercase tracking-wide bg-orange-50 px-2 py-0.5 rounded">{candidate.role}</p>
-        <div className="mt-auto w-full pt-3 border-t border-slate-50 flex items-center justify-between px-1"><div className="flex items-center text-xs text-slate-500 gap-1.5"><MapPin size={12} className="text-slate-400" /> {candidate.location.split('-')[0].trim().split(',')[0]}</div>{matchResult && (<span className="text-sm font-black text-brand-dark">{matchResult.score}%</span>)}</div>
-        {actions && <div className="mt-4 w-full" onClick={e => e.stopPropagation()}>{actions}</div>}
+      <div onClick={onClick} className="bg-white rounded-2xl border border-slate-200 p-5 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer group flex flex-col h-full relative overflow-hidden">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-primary to-brand-secondary opacity-0 group-hover:opacity-100 transition-opacity"></div>
+        {onEdit && (<button onClick={(e) => { e.stopPropagation(); onEdit(candidate); }} className="absolute top-3 right-3 text-slate-300 hover:text-brand-primary p-1.5 bg-white/80 rounded-lg hover:bg-white z-10 opacity-0 group-hover:opacity-100 transition-all"><Edit size={14} /></button>)}
+        
+        <div className="flex items-start gap-3 mb-3">
+          <div className="relative shrink-0">
+            <div className="w-14 h-14 rounded-2xl p-0.5 bg-gradient-to-br from-slate-200 to-slate-300 group-hover:from-brand-primary group-hover:to-brand-secondary transition-colors">
+              <img src={candidate.avatarUrl} className="w-full h-full rounded-[14px] object-cover bg-white" alt={candidate.name} />
+            </div>
+            {candidate.sincerityScore < 70 && (<div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white flex items-center justify-center"><AlertTriangle size={8} className="text-white" /></div>)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-black text-brand-dark text-sm group-hover:text-brand-primary transition-colors truncate leading-tight">{candidate.name}</h3>
+            <p className="text-[11px] font-bold text-brand-primary mt-0.5">{candidate.role}</p>
+            <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-0.5"><MapPin size={10} /> {candidate.location.split('-')[0].trim().split(',')[0]}</div>
+          </div>
+        </div>
+        
+        <div className="flex flex-wrap gap-1 mb-3">
+          <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 font-bold border border-slate-200">{candidate.seniority}</span>
+          {candidate.archetype && <span className="text-[10px] px-2 py-0.5 rounded-md bg-orange-50 text-brand-primary font-bold border border-orange-100 truncate max-w-[120px]">{candidate.archetype}</span>}
+        </div>
+
+        <div className="mt-auto pt-3 border-t border-slate-100 space-y-2">
+          {matchResult && (
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-slate-400 uppercase">Match</span>
+              <div className="flex items-center gap-2">
+                <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full ${matchResult.score >= 80 ? 'bg-emerald-500' : matchResult.score >= 60 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${matchResult.score}%` }}></div>
+                </div>
+                <span className="text-xs font-black text-brand-dark">{matchResult.score}%</span>
+              </div>
+            </div>
+          )}
+          {arenaPercent !== null && (
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1"><Swords size={10} /> Arena</span>
+              <div className="flex items-center gap-2">
+                <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#FF7F47] to-[#FF0072]" style={{ width: `${arenaPercent}%` }}></div>
+                </div>
+                <span className="text-xs font-black text-brand-dark">{arenaPercent}%</span>
+              </div>
+            </div>
+          )}
+        </div>
+        {actions && <div className="mt-3 w-full" onClick={e => e.stopPropagation()}>{actions}</div>}
       </div>
     );
   }
 
   // --------------------------------------------------------------------------
-  // 4. DETAIL VARIANT (DOSSIÊ GENERATIVO - 3 COLUMNS GRID)
+  // DETAIL VARIANT — REDESIGNED GAMIFIED LAYOUT
   // --------------------------------------------------------------------------
   
   const archConfig = getArchetypeConfig(candidate.archetype);
   const ArchetypeIcon = archConfig.icon;
+  const arenaSubmission = candidate.arenaSubmission;
+  const arenaPercent = arenaSubmission ? Math.round((arenaSubmission.totalScore / (arenaSubmission.maxScore || 1)) * 100) : null;
+  const arenaFeedback = arenaSubmission ? generateArenaFeedback(candidate, arenaSubmission) : null;
 
-  // --- GENERATIVE EXECUTIVE SUMMARY LOGIC (DEEP) ---
-  
-  // Paragraph 1: Aggressiveness (Extroversion + Assertiveness)
   let p1_aggression = "";
   if (candidate.bigFive.extraversion >= 75) {
       p1_aggression = `${candidate.name} apresenta um perfil de alta agressividade comercial, ideal para abertura de mercado e prospecção fria. Sua pontuação elevada em Extroversão sugere facilidade natural em quebrar gelo e contornar objeções sociais.`;
@@ -270,7 +267,6 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, matchRe
       p1_aggression = `${candidate.name} adota uma abordagem mais analítica e introspectiva. Pode ter dificuldades em ambientes de alto volume (Cold Call), mas tende a performar bem em vendas complexas onde a confiança técnica supera o carisma.`;
   }
 
-  // Paragraph 2: Organization (Conscientiousness + Order)
   let p2_organization = "";
   if (candidate.bigFive.conscientiousness >= 80) {
       p2_organization = "No quesito operacional, trata-se de um perfil 'Relógio Suíço'. Altíssima disciplina para manter o CRM atualizado e seguir cadências de follow-up sem necessidade de microgerenciamento. O risco é a rigidez excessiva.";
@@ -280,189 +276,425 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, matchRe
       p2_organization = "Atenção para a gestão de processos. O perfil indica baixa adesão a rotinas administrativas e preenchimento de CRM. Requer um gestor que cobre organização ou uma estrutura de Sales Ops de apoio.";
   }
 
-  // Paragraph 3: Interview Strategy
   let p3_strategy = "";
   if (candidate.sincerityScore < 70) {
-      p3_strategy = "ESTRATÉGIA DE ENTREVISTA: O indicador de sinceridade está baixo. Explore 'Deep Dives' em números passados. Peça para ver o dashboard ou histórico real, pois há tendência ao exagero de resultados.";
+      p3_strategy = "O indicador de sinceridade está baixo. Explore 'Deep Dives' em números passados. Peça para ver o dashboard ou histórico real, pois há tendência ao exagero de resultados.";
   } else if (candidate.bigFive.agreeableness > 80) {
-      p3_strategy = "ESTRATÉGIA DE ENTREVISTA: Teste a capacidade de dizer 'não' e negociar preços. O perfil tende a ceder para agradar o cliente. Simule um cenário de negociação difícil.";
+      p3_strategy = "Teste a capacidade de dizer 'não' e negociar preços. O perfil tende a ceder para agradar o cliente. Simule um cenário de negociação difícil.";
   } else if (candidate.bigFive.stability < 60) {
-      p3_strategy = "ESTRATÉGIA DE ENTREVISTA: Investigue como o candidato lida com sequências de 'nãos'. O perfil sugere sensibilidade emocional. Pergunte sobre o momento mais difícil da carreira.";
+      p3_strategy = "Investigue como o candidato lida com sequências de 'nãos'. O perfil sugere sensibilidade emocional. Pergunte sobre o momento mais difícil da carreira.";
   } else {
-      p3_strategy = "ESTRATÉGIA DE ENTREVISTA: Foco em fit cultural e ambição de longo prazo. O perfil é sólido tecnicamente; valide se os objetivos financeiros dele alinham com o plano de comissão.";
+      p3_strategy = "Foco em fit cultural e ambição de longo prazo. O perfil é sólido tecnicamente; valide se os objetivos financeiros dele alinham com o plano de comissão.";
   }
 
+  const navItems = [
+    { key: 'profile' as const, label: 'Perfil', icon: User },
+    { key: 'psycho' as const, label: 'Psicométrico', icon: BrainCircuit },
+    { key: 'arena' as const, label: 'Arena', icon: Swords, badge: arenaSubmission ? arenaPercent + '%' : null },
+  ];
+
   return (
-    <div className="w-full h-full p-6 lg:p-8 flex flex-col gap-6 overflow-hidden select-none bg-slate-50/50">
+    <div className="w-full h-full flex flex-col overflow-hidden select-none bg-gradient-to-br from-slate-50 via-white to-orange-50/30">
       
-      {/* 3-COLUMN GRID LAYOUT */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full w-full">
+      {/* TOP HERO HEADER */}
+      <div className="shrink-0 relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900"></div>
+        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PHBhdGggZD0iTTM2IDE4YzAtOS45NC04LjA2LTE4LTE4LTE4UzAgOC4wNiAwIDE4czguMDYgMTggMTggMTggMTgtOC4wNiAxOC0xOHoiLz48L2c+PC9nPjwvc3ZnPg==')] opacity-40"></div>
         
-        {/* COLUMN 1: IDENTITY (3/12) */}
-        <div className="lg:col-span-3 flex flex-col gap-4 h-full min-h-0">
-           {/* Profile Card */}
-           <div className="bg-white rounded-[24px] p-6 shadow-sm border border-slate-200 flex flex-col items-center text-center relative overflow-hidden shrink-0">
-               <div className="w-32 h-32 rounded-full p-1 bg-gradient-to-tr from-brand-primary to-brand-secondary mb-4 shadow-lg">
-                   <img src={candidate.avatarUrl} className="w-full h-full rounded-full object-cover border-4 border-white" alt={candidate.name} />
-               </div>
-               
-               <h2 className="text-2xl font-black text-brand-dark leading-tight mb-1">{candidate.name}</h2>
-               <p className="text-sm font-bold text-slate-500 mb-4">{candidate.role} • {candidate.seniority}</p>
-
-               <div className="w-full space-y-3 mb-6">
-                   <div className="flex items-center justify-between px-4 py-2 bg-slate-50 rounded-xl border border-slate-100">
-                       <span className="text-xs font-bold text-slate-400">Local</span>
-                       <span className="text-xs font-bold text-brand-dark">{candidate.location.split('-')[0]}</span>
-                   </div>
-                   <div className="flex items-center justify-between px-4 py-2 bg-slate-50 rounded-xl border border-slate-100">
-                       <span className="text-xs font-bold text-slate-400">Pretensão</span>
-                       <span className="text-xs font-bold text-brand-dark">R$ {candidate.salaryExpectation}</span>
-                   </div>
-               </div>
-
-               <button onClick={handleScheduleInterview} className="w-full py-3 bg-brand-gradient text-white rounded-xl font-bold text-sm shadow-lg hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2 mb-3">
-                  <MessageCircle size={18} /> Agendar Entrevista
-               </button>
-               
-               {/* New Dossier Button */}
-               <button 
-                  onClick={handleDownloadPDF}
-                  disabled={isDownloading}
-                  className="w-full py-3 bg-white border-2 border-slate-100 text-slate-600 rounded-xl font-bold text-sm hover:border-brand-primary/30 hover:text-brand-primary transition-all flex items-center justify-center gap-2 mb-3 disabled:opacity-70 disabled:cursor-not-allowed"
-               >
-                  {isDownloading ? <Loader size={18} className="animate-spin" /> : <FileText size={18} />}
-                  {isDownloading ? 'Gerando PDF...' : 'Extrair Resumo'}
-               </button>
-
-               <input type="file" ref={fileInputRef} className="hidden" accept=".pdf,.doc,.docx" onChange={handleFileSelect} />
-               {resumeFileUrl ? (
-                   <button onClick={handleViewResume} className="text-xs font-bold text-brand-primary hover:underline flex items-center gap-1">
-                      <Download size={12} /> Ver Currículo Original
-                   </button>
-               ) : (
-                   <button onClick={triggerFileUpload} className="text-xs font-bold text-slate-400 hover:text-slate-600 flex items-center gap-1">
-                      <Upload size={12} /> Upload CV
-                   </button>
-               )}
-           </div>
-
-           {/* Skills Tags */}
-            <div className="bg-white rounded-[24px] p-6 shadow-sm border border-slate-200 flex-1 min-h-0 overflow-y-auto">
-                <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Competências</h4>
-                <div className="flex flex-wrap gap-2">
-                    {candidate.skills.map(skill => (
-                        <span key={skill} className="px-3 py-1.5 bg-slate-50 text-slate-600 border border-slate-200 rounded-lg text-xs font-bold">
-                            {skill}
-                        </span>
-                    ))}
-                </div>
+        <div className="relative px-6 lg:px-8 py-6">
+          <div className="flex items-center gap-5">
+            <div className="relative">
+              <div className="w-20 h-20 rounded-2xl p-0.5 bg-gradient-to-br from-[#FF7F47] to-[#FF0072] shadow-lg shadow-orange-500/20">
+                <img src={candidate.avatarUrl} className="w-full h-full rounded-[14px] object-cover" alt={candidate.name} />
+              </div>
+              <div className={`absolute -bottom-1 -right-1 w-7 h-7 rounded-lg ${archConfig.bg} flex items-center justify-center shadow-md border-2 border-white`}>
+                <ArchetypeIcon size={14} className={archConfig.color} />
+              </div>
             </div>
+            
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className="text-xl font-black text-white truncate">{candidate.name}</h2>
+                {candidate.sincerityScore >= 75 && <ShieldCheck size={16} className="text-emerald-400 shrink-0" />}
+                {candidate.sincerityScore < 70 && <AlertTriangle size={16} className="text-amber-400 shrink-0" />}
+              </div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className="text-sm font-bold text-[#FF7F47]">{candidate.role} • {candidate.seniority}</span>
+                <span className="text-xs text-white/40 flex items-center gap-1"><MapPin size={11} /> {candidate.location}</span>
+              </div>
+              <p className="text-xs text-white/30 mt-1 font-medium">{candidate.archetype}</p>
+            </div>
+
+            <div className="hidden lg:flex items-center gap-3 shrink-0">
+              {matchResult && (
+                <div className="text-center bg-white/5 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/10">
+                  <p className="text-[9px] font-bold text-white/40 uppercase tracking-wider">Match</p>
+                  <p className={`text-2xl font-black ${matchResult.score >= 80 ? 'text-emerald-400' : matchResult.score >= 60 ? 'text-amber-400' : 'text-red-400'}`}>{matchResult.score}%</p>
+                </div>
+              )}
+              {arenaPercent !== null && (
+                <div className="text-center bg-white/5 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/10">
+                  <p className="text-[9px] font-bold text-white/40 uppercase tracking-wider">Arena</p>
+                  <p className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#FF7F47] to-[#FF0072]">{arenaPercent}%</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center gap-2 mt-4">
+            <button onClick={handleScheduleInterview} className="px-4 py-2 bg-gradient-to-r from-[#FF7F47] to-[#FF0072] text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-orange-500/30 hover:scale-105 active:scale-95 transition-all flex items-center gap-2">
+              <MessageCircle size={14} /> WhatsApp
+            </button>
+            <button onClick={handleDownloadPDF} disabled={isDownloading} className="px-4 py-2 bg-white/10 text-white rounded-xl font-bold text-xs hover:bg-white/20 transition-all flex items-center gap-2 border border-white/10 disabled:opacity-50">
+              {isDownloading ? <Loader size={14} className="animate-spin" /> : <FileText size={14} />}
+              {isDownloading ? 'Gerando...' : 'PDF'}
+            </button>
+            <button onClick={() => setIsDossierOpen(true)} className="px-4 py-2 bg-white/10 text-white rounded-xl font-bold text-xs hover:bg-white/20 transition-all flex items-center gap-2 border border-white/10">
+              <Eye size={14} /> Dossiê Completo
+            </button>
+            <input type="file" ref={fileInputRef} className="hidden" accept=".pdf,.doc,.docx" onChange={handleFileSelect} />
+            {resumeFileUrl ? (
+              <button onClick={handleViewResume} className="px-4 py-2 bg-white/10 text-white rounded-xl font-bold text-xs hover:bg-white/20 transition-all flex items-center gap-2 border border-white/10">
+                <Download size={14} /> CV
+              </button>
+            ) : (
+              <button onClick={triggerFileUpload} className="px-4 py-2 bg-white/5 text-white/50 rounded-xl font-bold text-xs hover:bg-white/10 transition-all flex items-center gap-2 border border-white/5">
+                <Upload size={14} /> CV
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* COLUMN 2: DOSSIÊ GENERATIVO (5/12) */}
-        <div className="lg:col-span-5 flex flex-col gap-4 h-full min-h-0">
-            <div className="bg-white rounded-[24px] p-8 shadow-sm border border-slate-200 h-full overflow-y-auto custom-scrollbar relative">
-                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-brand-primary to-brand-secondary"></div>
-                
-                {/* Header */}
-                <div className="flex items-center gap-4 mb-8">
-                    <div className={`w-14 h-14 rounded-2xl ${archConfig.bg} flex items-center justify-center text-brand-primary`}>
-                        <ArchetypeIcon size={28} />
+        {/* Section Navigation Tabs */}
+        <div className="relative flex items-center gap-1 px-6 lg:px-8 pb-0">
+          {navItems.map(item => (
+            <button 
+              key={item.key}
+              onClick={() => setActiveSection(item.key)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition-all ${
+                activeSection === item.key 
+                  ? 'bg-white text-slate-800 shadow-sm' 
+                  : 'text-white/50 hover:text-white/80 hover:bg-white/5'
+              }`}
+            >
+              <item.icon size={14} />
+              {item.label}
+              {item.badge && (
+                <span className="px-1.5 py-0.5 text-[9px] font-black bg-gradient-to-r from-[#FF7F47] to-[#FF0072] text-white rounded-md">{item.badge}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* MAIN CONTENT - Scrollable */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar">
+        
+        {/* SECTION: PROFILE */}
+        {activeSection === 'profile' && (
+          <div className="p-6 lg:p-8 space-y-6 animate-in fade-in duration-300">
+            
+            {/* Quick Stats Row */}
+            <div className="flex flex-wrap gap-3">
+              <StatPill label="Pretensão" value={`R$ ${candidate.salaryExpectation}`} icon={DollarSign} color="text-emerald-500" />
+              <StatPill label="Seniority" value={candidate.seniority} icon={Briefcase} color="text-blue-500" />
+              <StatPill label="Sinceridade" value={`${candidate.sincerityScore}%`} icon={ShieldCheck} color={candidate.sincerityScore >= 75 ? 'text-emerald-500' : 'text-amber-500'} />
+              {arenaPercent !== null && <StatPill label="Arena Score" value={`${arenaPercent}%`} icon={Swords} color="text-[#FF7F47]" />}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              
+              {/* Archetype + Analysis */}
+              <div className="space-y-4">
+                {/* Archetype Card */}
+                <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm relative overflow-hidden">
+                  <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${archConfig.gradient}`}></div>
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className={`w-12 h-12 rounded-xl ${archConfig.bg} flex items-center justify-center`}>
+                      <ArchetypeIcon size={24} className={archConfig.color} />
                     </div>
                     <div>
-                        <h3 className="text-2xl font-black text-brand-dark">{candidate.archetype}</h3>
-                        <p className="text-sm font-medium text-slate-500">Dossiê de Análise Comportamental</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Arquétipo</p>
+                      <h3 className="text-lg font-black text-slate-800">{candidate.archetype}</h3>
                     </div>
+                  </div>
+                  <p className="text-sm text-slate-500 leading-relaxed">{archConfig.desc}</p>
                 </div>
 
-                {/* Generative Text Blocks (Deep Analysis) */}
-                <div className="space-y-8 mb-10">
-                    <div className="pl-5 border-l-4 border-brand-primary">
-                        <h5 className="text-xs font-black text-brand-primary uppercase mb-2 flex items-center gap-2"><Zap size={14} /> Energia Comercial</h5>
-                        <p className="text-sm text-slate-600 leading-relaxed font-medium text-justify">{p1_aggression}</p>
+                {/* AI Insights */}
+                <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2"><Sparkles size={12} className="text-[#FF7F47]" /> Análise de IA</h4>
+                  <div className="space-y-4">
+                    <div className="pl-4 border-l-2 border-[#FF7F47]">
+                      <p className="text-[10px] font-black text-[#FF7F47] uppercase mb-1">Energia Comercial</p>
+                      <p className="text-xs text-slate-600 leading-relaxed">{p1_aggression}</p>
                     </div>
-                    
-                    <div className="pl-5 border-l-4 border-slate-300">
-                        <h5 className="text-xs font-black text-slate-500 uppercase mb-2 flex items-center gap-2"><ListChecks size={14} /> Capacidade de Entrega</h5>
-                        <p className="text-sm text-slate-600 leading-relaxed font-medium text-justify">{p2_organization}</p>
+                    <div className="pl-4 border-l-2 border-emerald-400">
+                      <p className="text-[10px] font-black text-emerald-500 uppercase mb-1">Capacidade de Entrega</p>
+                      <p className="text-xs text-slate-600 leading-relaxed">{p2_organization}</p>
                     </div>
-
-                    <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 relative">
-                        <Quote size={20} className="absolute top-4 right-4 text-slate-200" />
-                        <h5 className="text-xs font-black text-brand-secondary uppercase mb-2 flex items-center gap-2"><Search size={14} /> Veredito da IA</h5>
-                        <p className="text-sm text-slate-700 leading-relaxed font-bold italic">{p3_strategy}</p>
-                    </div>
+                  </div>
                 </div>
 
-                {/* Radar Chart */}
-                <div className="flex justify-center mb-6 pt-4 border-t border-slate-100">
-                   <div className="transform scale-90">
-                       <BigFiveRadar data={candidate.bigFive} />
-                   </div>
+                {/* Interview Strategy */}
+                <div className="bg-slate-900 rounded-2xl p-5 text-white relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-[#FF7F47]/10 to-transparent rounded-bl-full"></div>
+                  <h4 className="text-[10px] font-black text-[#FF7F47] uppercase tracking-widest mb-2 flex items-center gap-2"><Target size={12} /> Estratégia de Entrevista</h4>
+                  <p className="text-xs text-slate-300 leading-relaxed relative z-10">{p3_strategy}</p>
                 </div>
-            </div>
-        </div>
+              </div>
 
-        {/* COLUMN 3: RAIO-X & JOBS (4/12) */}
-        <div className="lg:col-span-4 flex flex-col gap-4 h-full min-h-0">
-            
-            {/* Raio-X Psicométrico (The 30 Traits) with Internal Scroll */}
-            <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 flex-1 min-h-0 flex flex-col overflow-hidden">
-                {/* Fixed Header within Card */}
-                <div className="p-6 pb-2 border-b border-slate-100 bg-white z-10">
-                    <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-black text-brand-dark flex items-center gap-2">
-                            <Activity className="text-brand-primary" size={16} /> Raio-X Psicométrico
-                        </h4>
-                        <span className="text-[10px] bg-slate-100 px-2 py-1 rounded text-slate-500 font-bold border border-slate-200">30 Facetas</span>
+              {/* Right Column - Skills + Missions */}
+              <div className="space-y-4">
+                {/* Skills */}
+                <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Competências</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {candidate.skills.map(skill => (
+                      <span key={skill} className="px-3 py-1.5 bg-slate-50 text-slate-600 border border-slate-200 rounded-xl text-xs font-bold hover:border-[#FF7F47]/30 hover:text-[#FF7F47] transition-colors cursor-default">
+                        {skill}
+                      </span>
+                    ))}
+                    {candidate.skills.length === 0 && <p className="text-xs text-slate-400 italic">Nenhuma competência cadastrada.</p>}
+                  </div>
+                </div>
+
+                {/* Bio */}
+                {candidate.bio && (
+                  <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2"><Quote size={12} /> Pitch</h4>
+                    <p className="text-sm text-slate-600 leading-relaxed italic">"{candidate.bio}"</p>
+                  </div>
+                )}
+
+                {/* Challenge Submission */}
+                {candidate.challengeSubmission && (
+                  <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2"><Flame size={12} className="text-red-500" /> Desafio de Objeção</h4>
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 mb-3">
+                      <p className="text-[10px] text-slate-400 font-bold uppercase mb-1">Objeção:</p>
+                      <p className="text-xs text-slate-600 font-medium">"{candidate.challengeSubmission.challengeText}"</p>
                     </div>
-                </div>
-                
-                {/* Scrollable List */}
-                <div className="flex-1 overflow-y-auto custom-scrollbar p-6 pt-4 space-y-6">
-                    <FacetGroup title="Abertura (Inovação)" color="text-blue-500" facets={facets.openness} />
-                    <FacetGroup title="Conscienciosidade (Execução)" color="text-emerald-500" facets={facets.conscientiousness} />
-                    <FacetGroup title="Extroversão (Social)" color="text-brand-primary" facets={facets.extraversion} />
-                    <FacetGroup title="Amabilidade (Cooperação)" color="text-pink-500" facets={facets.agreeableness} />
-                    <FacetGroup title="Estabilidade (Resiliência)" color="text-indigo-500" facets={facets.stability} />
-                </div>
-            </div>
-
-            {/* Suggested Missions (Fixed at Bottom of Col 3) */}
-            <div className="bg-brand-dark rounded-[24px] p-6 shadow-lg border border-slate-700 shrink-0 max-h-[250px] overflow-hidden flex flex-col">
-                <h4 className="text-xs font-black text-white uppercase tracking-widest mb-4 flex items-center gap-2 shrink-0">
-                    <Target size={14} className="text-brand-primary" /> Missões Sugeridas
-                </h4>
-                <div className="space-y-3 overflow-y-auto custom-scrollbar pr-1">
-                    {recommendedJobs.length > 0 ? recommendedJobs.map(({ job, match }) => (
-                         <div key={job.id} onClick={() => onJobClick && onJobClick(job.id)} className="flex items-center justify-between bg-white/10 p-3 rounded-xl border border-white/5 cursor-pointer hover:bg-white/20 transition-colors group">
-                             <div className="overflow-hidden mr-2">
-                                 <p className="text-xs font-bold text-white truncate group-hover:text-brand-primary transition-colors">{job.title}</p>
-                                 <p className="text-[10px] text-white/50 truncate">{job.company}</p>
-                             </div>
-                             <span className={`text-xs font-black shrink-0 ${match.score > 80 ? 'text-green-400' : 'text-orange-400'}`}>{Math.round(match.score)}%</span>
-                         </div>
-                    )) : (
-                        <p className="text-xs text-white/30 italic text-center">Sem missões compatíveis.</p>
+                    {candidate.challengeSubmission.audioUrl && (
+                      <audio controls src={candidate.challengeSubmission.audioUrl} className="w-full h-10 rounded-xl mb-3" />
                     )}
+                    <div className="flex items-center gap-3">
+                      {candidate.challengeSubmission.selfEvaluation != null && candidate.challengeSubmission.selfEvaluation > 0 && (
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map(i => (
+                            <Star key={i} size={12} className={i <= (candidate.challengeSubmission?.selfEvaluation || 0) ? 'text-yellow-500 fill-yellow-500' : 'text-slate-200'} />
+                          ))}
+                        </div>
+                      )}
+                      <span className="text-[10px] text-slate-400 font-bold">{candidate.challengeSubmission.durationSeconds}s de 90s</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Suggested Missions */}
+                <div className="bg-slate-900 rounded-2xl p-5 text-white">
+                  <h4 className="text-[10px] font-black text-white/60 uppercase tracking-widest mb-3 flex items-center gap-2">
+                    <Target size={12} className="text-[#FF7F47]" /> Missões Compatíveis
+                  </h4>
+                  <div className="space-y-2">
+                    {recommendedJobs.length > 0 ? recommendedJobs.map(({ job, match }) => (
+                      <div key={job.id} onClick={() => onJobClick && onJobClick(job.id)} className="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/5 cursor-pointer hover:bg-white/10 transition-colors group/job">
+                        <div className="overflow-hidden mr-2">
+                          <p className="text-xs font-bold text-white truncate group-hover/job:text-[#FF7F47] transition-colors">{job.title}</p>
+                          <p className="text-[10px] text-white/40 truncate">{job.company}</p>
+                        </div>
+                        <span className={`text-xs font-black shrink-0 ${match.score > 80 ? 'text-emerald-400' : 'text-amber-400'}`}>{Math.round(match.score)}%</span>
+                      </div>
+                    )) : (
+                      <p className="text-xs text-white/30 italic text-center py-2">Sem missões compatíveis.</p>
+                    )}
+                  </div>
                 </div>
+              </div>
             </div>
-        </div>
+          </div>
+        )}
+
+        {/* SECTION: PSYCHOMETRIC */}
+        {activeSection === 'psycho' && (
+          <div className="p-6 lg:p-8 space-y-6 animate-in fade-in duration-300">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              
+              {/* Big Five Radar */}
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                  <Activity size={12} className="text-[#FF7F47]" /> Big Five — Visão Geral
+                </h4>
+                <div className="flex justify-center">
+                  <BigFiveRadar data={candidate.bigFive} />
+                </div>
+              </div>
+
+              {/* Big Five Breakdown */}
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-5 flex items-center gap-2">
+                  <BarChart3 size={12} className="text-[#FF7F47]" /> Traços Principais
+                </h4>
+                <div className="space-y-4">
+                  <BigFiveBar label="Abertura ao Novo" value={candidate.bigFive.openness} color="bg-blue-500" />
+                  <BigFiveBar label="Disciplina" value={candidate.bigFive.conscientiousness} color="bg-emerald-500" />
+                  <BigFiveBar label="Extroversão" value={candidate.bigFive.extraversion} color="bg-[#FF7F47]" />
+                  <BigFiveBar label="Amabilidade" value={candidate.bigFive.agreeableness} color="bg-pink-500" />
+                  <BigFiveBar label="Estabilidade" value={candidate.bigFive.stability} color="bg-indigo-500" />
+                </div>
+              </div>
+            </div>
+
+            {/* Sub-traits Grid */}
+            {candidate.subTraits && (
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-5 flex items-center gap-2">
+                  <BrainCircuit size={12} className="text-[#FF0072]" /> 20 Sub-Traços Detalhados
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {candidate.topSubTraits.map((trait, i) => (
+                    <div key={trait} className={`p-3 rounded-xl border ${i < 3 ? 'bg-orange-50 border-orange-100' : 'bg-slate-50 border-slate-100'}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">{trait}</span>
+                        {i < 3 && <Flame size={12} className="text-[#FF7F47]" />}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Personality Narrative */}
+            {candidate.personalitySummary && (
+              <div className="bg-gradient-to-r from-slate-900 to-slate-800 rounded-2xl p-6 text-white relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-40 h-40 bg-gradient-to-bl from-[#FF0072]/10 to-transparent rounded-bl-full"></div>
+                <h4 className="text-[10px] font-black text-[#FF0072] uppercase tracking-widest mb-3 flex items-center gap-2">
+                  <Sparkles size={12} /> Narrativa Comportamental
+                </h4>
+                <p className="text-sm text-slate-300 leading-relaxed relative z-10">{candidate.personalitySummary}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SECTION: ARENA */}
+        {activeSection === 'arena' && (
+          <div className="p-6 lg:p-8 space-y-6 animate-in fade-in duration-300">
+            {arenaSubmission ? (
+              <>
+                {/* Arena Score Hero */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 p-6 relative overflow-hidden">
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#FF7F47]/5 to-[#FF0072]/5"></div>
+                    <div className="relative flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center shadow-lg shadow-orange-500/20">
+                          <Swords size={28} className="text-white" />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-black text-[#FF7F47] uppercase tracking-widest">Arena de Decisão</p>
+                          <h3 className="text-2xl font-black text-white">{arenaSubmission.totalScore}<span className="text-sm text-white/40">/{arenaSubmission.maxScore} XP</span></h3>
+                          <p className="text-xs text-white/40 mt-0.5">
+                            Categoria: {arenaSubmission.roleCategory === 'SDR_HUNTER' ? 'SDR / Hunter' : arenaSubmission.roleCategory === 'CLOSER_AE' ? 'Closer / AE' : 'Gestor / Líder'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className={`text-4xl font-black ${arenaPercent! >= 80 ? 'text-emerald-400' : arenaPercent! >= 60 ? 'text-amber-400' : 'text-red-400'}`}>
+                          {arenaPercent}%
+                        </div>
+                        <p className={`text-xs font-bold ${arenaPercent! >= 80 ? 'text-emerald-400/60' : arenaPercent! >= 60 ? 'text-amber-400/60' : 'text-red-400/60'}`}>
+                          {arenaPercent! >= 80 ? 'Nível Elite' : arenaPercent! >= 60 ? 'Nível Intermediário' : 'Nível Básico'}
+                        </p>
+                      </div>
+                    </div>
+                    {/* XP Progress Bar */}
+                    <div className="mt-5 relative">
+                      <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-[#FF7F47] to-[#FF0072] rounded-full transition-all duration-1000" style={{ width: `${arenaPercent}%` }}></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Scenario Results Grid */}
+                <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <Target size={12} className="text-[#FF7F47]" /> Resultado por Cenário
+                  </h4>
+                  <div className="space-y-3">
+                    {arenaSubmission.responses.map((response, idx) => {
+                      const tierConfig = getTierConfig(response.tier);
+                      const TierIcon = tierConfig.icon;
+                      return (
+                        <div key={response.scenarioId} className="group flex items-center gap-3 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-all">
+                          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-200 text-slate-500 font-black text-sm shrink-0">
+                            {idx + 1}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-slate-700 truncate">{response.scenarioTitle}</p>
+                            <p className="text-[11px] text-slate-400 truncate mt-0.5">{response.selectedOptionText}</p>
+                          </div>
+                          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black ${tierConfig.bg} ${tierConfig.text} shadow-sm ${tierConfig.glow}`}>
+                            <TierIcon size={12} />
+                            {tierConfig.label}
+                          </div>
+                          <div className="text-right w-10 shrink-0">
+                            <span className="text-lg font-black text-slate-700">+{response.score}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* AI Cross-Reference */}
+                {arenaFeedback && (
+                  <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-6 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#FF7F47]/8 to-transparent rounded-bl-full"></div>
+                    <div className="absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-[#FF0072]/5 to-transparent rounded-tr-full"></div>
+                    <div className="relative z-10">
+                      <div className="flex items-center gap-3 mb-5">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center">
+                          <BrainCircuit size={20} className="text-white" />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-black text-[#FF7F47] uppercase tracking-widest">Inteligência Cruzada</p>
+                          <p className="text-xs text-white/40">Big Five vs Arena de Decisão</p>
+                        </div>
+                      </div>
+                      <div className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+                        {arenaFeedback}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <div className="w-20 h-20 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
+                  <Swords size={36} className="text-slate-300" />
+                </div>
+                <h3 className="text-lg font-black text-slate-400 mb-2">Arena não completada</h3>
+                <p className="text-sm text-slate-400 max-w-sm">Este candidato ainda não passou pela Arena de Decisão. A simulação tática será exibida aqui quando disponível.</p>
+              </div>
+            )}
+          </div>
+        )}
 
       </div>
 
       {/* DOSSIER MODAL */}
       <Modal isOpen={isDossierOpen} onClose={() => setIsDossierOpen(false)} title="Dossiê do Candidato" size="6xl">
           <div className="relative">
-              {/* Print Button Floating */}
               <button 
                 onClick={() => window.print()} 
                 className="absolute top-4 right-20 z-50 bg-slate-800 text-white px-4 py-2 rounded-lg font-bold text-xs flex items-center gap-2 hover:bg-black transition-colors print:hidden"
               >
                 <Printer size={16} /> Imprimir / Salvar PDF
               </button>
-              
-              <CandidateDossier candidate={candidate} matchResult={matchResult} facets={facets} />
+              <CandidateDossier candidate={candidate} matchResult={matchResult} />
           </div>
       </Modal>
 
