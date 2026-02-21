@@ -80,6 +80,10 @@ export interface Candidate {
     audioUrl: string;
     durationSeconds: number;
     communicationScore: number;
+    confidenceScore?: number;
+    strategyNotes?: string;
+    selfEvaluation?: number;
+    objectionCategory?: string;
   };
 }
 

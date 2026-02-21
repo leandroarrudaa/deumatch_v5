@@ -4,7 +4,7 @@ import { Candidate, MatchResult } from '../types';
 import { generatePdfReportData } from '../services/aiSimulation';
 import { 
   Zap, BrainCircuit, Target, 
-  Activity, ShieldAlert, Award
+  Activity, ShieldAlert, Award, Mic, MessageSquare, Star
 } from 'lucide-react';
 
 interface CandidateDossierProps {
@@ -149,6 +149,97 @@ export const CandidateDossier: React.FC<CandidateDossierProps> = ({ candidate })
                 </p>
             </div>
         </div>
+
+        {/* 5. CHALLENGE SUBMISSION */}
+        {candidate.challengeSubmission && (
+            <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-2 h-full bg-gradient-to-b from-red-500 to-orange-500"></div>
+                <div className="flex items-center gap-4 mb-6">
+                    <div className="p-3 bg-red-50 rounded-2xl text-red-600">
+                        <Mic size={28} />
+                    </div>
+                    <div>
+                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Desafio Prático</p>
+                        <h3 className="text-xl font-black text-slate-800">Simulação de Objeção</h3>
+                    </div>
+                    {candidate.challengeSubmission.objectionCategory && (
+                        <span className="ml-auto px-3 py-1 bg-red-50 text-red-600 text-xs font-bold rounded-full border border-red-100">
+                            {candidate.challengeSubmission.objectionCategory}
+                        </span>
+                    )}
+                </div>
+
+                <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 mb-6">
+                    <div className="flex items-start gap-3">
+                        <MessageSquare size={18} className="text-slate-400 shrink-0 mt-1" />
+                        <div>
+                            <p className="text-xs font-bold text-slate-400 mb-1 uppercase">Objeção Apresentada:</p>
+                            <p className="text-sm font-semibold text-slate-700 leading-relaxed">
+                                "{candidate.challengeSubmission.challengeText}"
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {candidate.challengeSubmission.audioUrl && (
+                    <div className="mb-6">
+                        <p className="text-xs font-bold text-slate-400 mb-2 uppercase">Resposta em Áudio ({candidate.challengeSubmission.durationSeconds}s)</p>
+                        <audio controls src={candidate.challengeSubmission.audioUrl} className="w-full h-12 rounded-xl" />
+                    </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                    {candidate.challengeSubmission.selfEvaluation != null && candidate.challengeSubmission.selfEvaluation > 0 && (
+                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
+                            <p className="text-xs font-bold text-slate-400 uppercase mb-1">Autoavaliação</p>
+                            <div className="flex items-center justify-center gap-1">
+                                {[1, 2, 3, 4, 5].map(i => (
+                                    <Star
+                                        key={i}
+                                        size={16}
+                                        className={i <= (candidate.challengeSubmission?.selfEvaluation || 0) ? 'text-yellow-500 fill-yellow-500' : 'text-slate-200'}
+                                    />
+                                ))}
+                            </div>
+                            <p className="text-xs text-slate-500 mt-1">
+                                {candidate.challengeSubmission.selfEvaluation === 1 ? 'Fraca' : candidate.challengeSubmission.selfEvaluation === 2 ? 'Regular' : candidate.challengeSubmission.selfEvaluation === 3 ? 'Boa' : candidate.challengeSubmission.selfEvaluation === 4 ? 'Ótima' : 'Excelente'}
+                            </p>
+                        </div>
+                    )}
+                    {candidate.challengeSubmission.confidenceScore != null && candidate.challengeSubmission.confidenceScore > 0 && (
+                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
+                            <p className="text-xs font-bold text-slate-400 uppercase mb-1">Confiança</p>
+                            <div className="flex items-center justify-center gap-1">
+                                {[1, 2, 3, 4, 5].map(i => (
+                                    <Star
+                                        key={i}
+                                        size={16}
+                                        className={i <= (candidate.challengeSubmission?.confidenceScore || 0) ? 'text-indigo-500 fill-indigo-500' : 'text-slate-200'}
+                                    />
+                                ))}
+                            </div>
+                            <p className="text-xs text-slate-500 mt-1">
+                                {candidate.challengeSubmission.confidenceScore === 1 ? 'Inseguro' : candidate.challengeSubmission.confidenceScore === 2 ? 'Pouco' : candidate.challengeSubmission.confidenceScore === 3 ? 'Neutro' : candidate.challengeSubmission.confidenceScore === 4 ? 'Confiante' : 'Muito Confiante'}
+                            </p>
+                        </div>
+                    )}
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
+                        <p className="text-xs font-bold text-slate-400 uppercase mb-1">Duração</p>
+                        <p className="text-2xl font-black text-slate-700">{candidate.challengeSubmission.durationSeconds}s</p>
+                        <p className="text-xs text-slate-500 mt-1">de 90s disponíveis</p>
+                    </div>
+                </div>
+
+                {candidate.challengeSubmission.strategyNotes && (
+                    <div className="bg-blue-50 p-5 rounded-2xl border border-blue-100">
+                        <p className="text-xs font-bold text-blue-600 uppercase mb-2">Estratégia Declarada pelo Candidato:</p>
+                        <p className="text-sm text-blue-900 leading-relaxed italic">
+                            "{candidate.challengeSubmission.strategyNotes}"
+                        </p>
+                    </div>
+                )}
+            </div>
+        )}
 
     </div>
   );

@@ -98,14 +98,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
 
   // --- STEP 3 STATE (CHALLENGE) ---
   const [activeChallenge, setActiveChallenge] = useState<string>('');
-  const [timeLeft, setTimeLeft] = useState(60);
+  const [challengeCategory, setChallengeCategory] = useState<string>('');
+  const [challengePhase, setChallengePhase] = useState<'intro' | 'reading' | 'recording' | 'review'>('intro');
+  const [readingCountdown, setReadingCountdown] = useState(15);
+  const [timeLeft, setTimeLeft] = useState(90);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [isChallengeStarted, setIsChallengeStarted] = useState(false);
+  const [audioDataUrl, setAudioDataUrl] = useState<string>('');
+  const [confidenceScore, setConfidenceScore] = useState(0);
+  const [selfEvaluation, setSelfEvaluation] = useState(0);
+  const [strategyNotes, setStrategyNotes] = useState('');
   
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<any>(null);
+  const readingTimerRef = useRef<any>(null);
 
   // --- EFFECTS ---
   
@@ -134,10 +141,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
     loadCities();
   }, [formData.locationState]);
 
-  // Clean up timer on unmount
+  // Clean up timers on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (readingTimerRef.current) clearInterval(readingTimerRef.current);
     };
   }, []);
 
@@ -228,19 +236,36 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
       return;
     }
     const challenge = getRandomChallenge(formData.role || 'SDR');
-    setActiveChallenge(challenge);
+    setActiveChallenge(challenge.text);
+    setChallengeCategory(challenge.category);
+    setChallengePhase('intro');
     setStep(3);
   };
 
   // --- AUDIO & TIMER LOGIC ---
-  const startChallenge = async () => {
+
+  const startReadingPhase = () => {
+    setChallengePhase('reading');
+    setReadingCountdown(15);
+    readingTimerRef.current = setInterval(() => {
+      setReadingCountdown(prev => {
+        if (prev <= 1) {
+          if (readingTimerRef.current) clearInterval(readingTimerRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const startRecording = async () => {
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         
-        setIsChallengeStarted(true);
-        audioChunksRef.current = []; // Reset chunks
+        setChallengePhase('recording');
+        audioChunksRef.current = [];
+        setTimeLeft(90);
 
-        // Initialize Recorder
         mediaRecorderRef.current = new MediaRecorder(stream);
         
         mediaRecorderRef.current.ondataavailable = (event) => {
@@ -254,15 +279,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
             setAudioBlob(blob);
             setIsRecording(false);
             if (timerRef.current) clearInterval(timerRef.current);
-            // Stop all tracks
             stream.getTracks().forEach(track => track.stop());
+
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              setAudioDataUrl(reader.result as string);
+              setChallengePhase('review');
+            };
+            reader.readAsDataURL(blob);
         };
 
-        // Start Recording
         mediaRecorderRef.current.start();
         setIsRecording(true);
 
-        // Start Timer
         timerRef.current = setInterval(() => {
           setTimeLeft((prev) => {
             if (prev <= 1) {
@@ -285,21 +314,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
     }
   };
 
+  const retryRecording = () => {
+    setAudioBlob(null);
+    setAudioDataUrl('');
+    setTimeLeft(90);
+    setConfidenceScore(0);
+    setSelfEvaluation(0);
+    setStrategyNotes('');
+    startRecording();
+  };
+
   const finishAll = () => {
     const { bigFiveScores, sincerityScore } = calculateResults();
     
-    // Inject Sincerity Score into the passed data
-    // We pass it inside the "scores" object temporarily or handle it in the parent
-    // The parent expects (formData, bigFiveScores, challengeData). 
-    // We will attach sincerity to the final object in the App.tsx handler by modifying the interface there implicitly or handling the extra data.
-    // For now, let's attach it to the `challengeData` as a hack or update the parent signature. 
-    // Ideally, update the signature.
-    
     const challengeData = {
         challengeText: activeChallenge,
-        audioUrl: audioBlob ? URL.createObjectURL(audioBlob) : '',
-        durationSeconds: 60 - timeLeft,
-        sincerityScore // Passing it here
+        audioUrl: audioDataUrl,
+        durationSeconds: 90 - timeLeft,
+        sincerityScore,
+        confidenceScore,
+        selfEvaluation,
+        strategyNotes,
+        objectionCategory: challengeCategory,
     };
     
     onCandidateSubmit(formData, bigFiveScores, challengeData);
@@ -557,119 +593,242 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
   };
 
   const renderStep3 = () => (
-    <div className="animate-in fade-in slide-in-from-bottom-8 duration-500 max-w-2xl mx-auto text-center">
+    <div className="animate-in fade-in slide-in-from-bottom-8 duration-500 max-w-2xl mx-auto">
         
-        {!isChallengeStarted ? (
-            <div className="py-12 flex flex-col items-center">
-                <div className="w-24 h-24 bg-brand-primary/10 rounded-full flex items-center justify-center mb-6 animate-pulse ring-4 ring-brand-primary/5">
-                    <Mic size={48} className="text-brand-primary" />
+        {challengePhase === 'intro' && (
+            <div className="py-8 flex flex-col items-center text-center">
+                <div className="w-20 h-20 bg-brand-primary/10 rounded-full flex items-center justify-center mb-6 ring-4 ring-brand-primary/5">
+                    <AlertTriangle size={40} className="text-brand-primary" />
                 </div>
-                <h2 className="text-3xl font-black text-brand-dark mb-4">Desafio Prático</h2>
-                <p className="text-lg text-slate-600 mb-8 max-w-lg mx-auto leading-relaxed">
-                    Você receberá uma <strong className="text-brand-primary">objeção comum de vendas</strong> para o cargo de {formData.role}.
-                    Mostre seu jogo de cintura e instinto comercial.
-                </p>
-                
-                <div className="bg-slate-50 border border-slate-200 p-5 rounded-2xl text-slate-600 text-sm font-medium mb-10 max-w-md shadow-sm flex items-start gap-3 text-left">
-                    <AlertTriangle className="text-brand-primary shrink-0" size={20} />
-                    <p>Ao clicar em começar, você terá <strong>60 segundos</strong> para ler a objeção e gravar sua resposta em áudio. Seja objetivo.</p>
+                <h2 className="text-3xl font-black text-brand-dark mb-3">Desafio Surpresa</h2>
+                <p className="text-slate-500 mb-6 text-sm">Etapa obrigatória do processo seletivo</p>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 mb-8 max-w-lg w-full text-left space-y-4 shadow-sm">
+                    <h3 className="font-black text-brand-dark text-sm uppercase tracking-wide">Como funciona:</h3>
+                    <div className="flex items-start gap-3">
+                        <div className="w-7 h-7 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-black text-xs shrink-0 mt-0.5">1</div>
+                        <div>
+                            <p className="font-bold text-slate-700 text-sm">Leitura da Objeção</p>
+                            <p className="text-xs text-slate-500">Você terá <strong>15 segundos</strong> para ler e pensar na sua estratégia antes de gravar.</p>
+                        </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                        <div className="w-7 h-7 bg-orange-100 rounded-full flex items-center justify-center text-orange-600 font-black text-xs shrink-0 mt-0.5">2</div>
+                        <div>
+                            <p className="font-bold text-slate-700 text-sm">Gravação da Resposta</p>
+                            <p className="text-xs text-slate-500">Grave sua resposta em áudio com até <strong>90 segundos</strong>. Seja direto e estratégico.</p>
+                        </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                        <div className="w-7 h-7 bg-green-100 rounded-full flex items-center justify-center text-green-600 font-black text-xs shrink-0 mt-0.5">3</div>
+                        <div>
+                            <p className="font-bold text-slate-700 text-sm">Autoavaliação</p>
+                            <p className="text-xs text-slate-500">Após gravar, avalie sua performance e descreva brevemente sua estratégia.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl text-xs text-slate-500 mb-8 max-w-lg w-full flex items-start gap-2">
+                    <Mic className="text-brand-primary shrink-0 mt-0.5" size={14} />
+                    <p>Seu navegador pedirá permissão para acessar o microfone. Essa gravação será analisada pelo recrutador como parte do seu dossiê.</p>
                 </div>
 
                 <button 
-                    onClick={startChallenge}
+                    onClick={startReadingPhase}
                     className="px-10 py-4 bg-brand-gradient text-white text-lg rounded-2xl font-bold hover:scale-105 active:scale-95 transition-all shadow-xl shadow-brand-primary/30 flex items-center gap-3"
                 >
-                    <Mic size={24} /> Começar Gravação
+                    Estou Pronto <ArrowRight size={22} />
                 </button>
             </div>
-        ) : (
-            <div className="py-6 w-full">
-                 <div className="flex justify-between items-center mb-4">
-                    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Desafio Surpresa</span>
+        )}
+
+        {challengePhase === 'reading' && (
+            <div className="py-6 w-full text-center">
+                <div className="flex justify-between items-center mb-6">
                     <div className="flex items-center gap-2">
-                        {isRecording && <span className="flex h-3 w-3 relative">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-secondary opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-3 w-3 bg-brand-secondary"></span>
-                        </span>}
-                        <span className="text-xs font-bold text-brand-secondary uppercase">{isRecording ? 'Gravando' : 'Finalizado'}</span>
+                        <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
+                        <span className="text-xs font-bold text-blue-600 uppercase tracking-widest">Fase de Leitura</span>
                     </div>
-                 </div>
+                    <span className="text-xs font-bold text-slate-400 bg-slate-100 px-3 py-1 rounded-full">{challengeCategory}</span>
+                </div>
                  
-                 {/* Card da Objeção */}
-                 <div className="bg-white p-8 rounded-3xl border-2 border-slate-100 shadow-xl mb-10 relative overflow-hidden text-left">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-brand-gradient"></div>
-                    <p className="text-sm font-bold text-slate-400 mb-2">Cliente diz:</p>
-                    <p className="text-2xl font-bold text-brand-dark leading-tight">
+                <div className="bg-white p-8 rounded-3xl border-2 border-blue-100 shadow-xl mb-8 relative overflow-hidden text-left">
+                    <div className="absolute top-0 left-0 w-1.5 h-full bg-blue-500"></div>
+                    <p className="text-xs font-bold text-blue-500 mb-3 uppercase tracking-widest">Objeção do Cliente:</p>
+                    <p className="text-xl font-bold text-brand-dark leading-relaxed">
                         "{activeChallenge}"
                     </p>
-                 </div>
+                </div>
 
-                 <div className="flex flex-col items-center justify-center gap-8">
+                <div className="flex flex-col items-center gap-6">
+                    <div className="text-center">
+                        <p className="text-xs font-bold text-slate-400 uppercase mb-2">Tempo para pensar</p>
+                        <div className={`text-5xl font-black font-mono transition-colors ${readingCountdown <= 5 ? 'text-orange-500' : 'text-blue-500'}`}>
+                            {readingCountdown}s
+                        </div>
+                    </div>
                     
-                    {/* CRONÔMETRO */}
+                    <div className="w-full max-w-xs h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div 
+                            className="h-full bg-blue-500 transition-all duration-1000 ease-linear rounded-full"
+                            style={{ width: `${(readingCountdown / 15) * 100}%` }}
+                        ></div>
+                    </div>
+
+                    <button 
+                        onClick={startRecording}
+                        className={`px-8 py-4 text-white rounded-2xl font-bold shadow-lg flex items-center gap-3 transition-all ${
+                            readingCountdown > 0 
+                                ? 'bg-slate-300 cursor-default' 
+                                : 'bg-brand-gradient hover:scale-105 active:scale-95 shadow-brand-primary/30 animate-bounce'
+                        }`}
+                        disabled={readingCountdown > 0}
+                    >
+                        <Mic size={22} /> {readingCountdown > 0 ? 'Preparando...' : 'Iniciar Gravação'}
+                    </button>
+                </div>
+            </div>
+        )}
+
+        {challengePhase === 'recording' && (
+            <div className="py-6 w-full text-center">
+                <div className="flex justify-between items-center mb-4">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Gravando Resposta</span>
+                    <div className="flex items-center gap-2">
+                        <span className="flex h-3 w-3 relative">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                        </span>
+                        <span className="text-xs font-bold text-red-500 uppercase">REC</span>
+                    </div>
+                </div>
+                 
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8 text-left">
+                    <p className="text-xs font-bold text-slate-400 mb-2 uppercase">Objeção:</p>
+                    <p className="text-base font-bold text-brand-dark leading-relaxed">
+                        "{activeChallenge}"
+                    </p>
+                </div>
+
+                <div className="flex flex-col items-center gap-6">
                     <div className="relative flex items-center justify-center">
-                        {/* Círculo Animado */}
                         {isRecording && (
-                            <div className="absolute w-40 h-40 rounded-full border-4 border-brand-primary/20 animate-[ping_1.5s_cubic-bezier(0,0,0.2,1)_infinite]"></div>
+                            <div className="absolute w-36 h-36 rounded-full border-4 border-brand-primary/20 animate-[ping_1.5s_cubic-bezier(0,0,0.2,1)_infinite]"></div>
                         )}
                         <div className={`text-6xl font-black font-mono tracking-tighter transition-colors duration-300 ${
-                            timeLeft <= 10 
+                            timeLeft <= 15 
                                 ? 'text-red-500 animate-[pulse_0.5s_infinite]' 
                                 : 'text-brand-primary'
                         }`}>
-                            00:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
+                            {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
                         </div>
                     </div>
                     
-                    {isRecording ? (
-                        <div className="flex flex-col items-center w-full max-w-xs">
-                             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-6">
-                                <div 
-                                    className={`h-full transition-all duration-1000 ease-linear ${timeLeft <= 10 ? 'bg-red-500' : 'bg-brand-gradient'}`}
-                                    style={{ width: `${(timeLeft / 60) * 100}%` }}
-                                ></div>
-                             </div>
+                    <div className="w-full max-w-sm h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div 
+                            className={`h-full transition-all duration-1000 ease-linear rounded-full ${timeLeft <= 15 ? 'bg-red-500' : 'bg-brand-gradient'}`}
+                            style={{ width: `${(timeLeft / 90) * 100}%` }}
+                        ></div>
+                    </div>
 
-                             <button 
-                                onClick={stopRecording}
-                                className="w-full py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-black transition-all flex items-center justify-center gap-2 shadow-lg"
-                             >
-                                <Square size={18} fill="currentColor" /> Finalizar Resposta
-                             </button>
-                        </div>
-                    ) : audioBlob ? (
-                         <div className="w-full max-w-md bg-white p-6 rounded-2xl border border-slate-200 shadow-lg animate-in slide-in-from-bottom-4">
-                            <div className="flex items-center gap-4 mb-6">
-                                <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center text-green-600 shrink-0">
-                                    <CheckCircle size={24} />
-                                </div>
-                                <div className="text-left">
-                                    <h4 className="font-bold text-slate-800">Áudio Capturado</h4>
-                                    <p className="text-xs text-slate-500">Pronto para envio</p>
-                                </div>
-                                <div className="ml-auto">
-                                    <audio controls src={URL.createObjectURL(audioBlob)} className="h-8 w-24" />
+                    <button 
+                        onClick={stopRecording}
+                        className="px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-black transition-all flex items-center justify-center gap-2 shadow-lg"
+                    >
+                        <Square size={18} fill="currentColor" /> Finalizar Resposta
+                    </button>
+                </div>
+            </div>
+        )}
+
+        {challengePhase === 'review' && audioDataUrl && (
+            <div className="py-6 w-full animate-in slide-in-from-bottom-4 duration-500">
+                <div className="text-center mb-6">
+                    <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <CheckCircle size={32} className="text-green-600" />
+                    </div>
+                    <h3 className="text-2xl font-black text-brand-dark">Resposta Gravada!</h3>
+                    <p className="text-sm text-slate-500 mt-1">Duração: {90 - timeLeft} segundos</p>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm mb-6">
+                    <p className="text-xs font-bold text-slate-400 mb-2 uppercase">Objeção Enfrentada ({challengeCategory})</p>
+                    <p className="text-sm font-semibold text-brand-dark mb-4">"{activeChallenge}"</p>
+                    <audio controls src={audioDataUrl} className="w-full h-10" />
+                </div>
+
+                <div className="space-y-6 mb-8">
+                    <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200">
+                        <h4 className="font-black text-brand-dark text-sm mb-4 uppercase tracking-wide">Autoavaliação</h4>
+                        
+                        <div className="space-y-5">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-2">Como você avalia a qualidade da sua resposta?</label>
+                                <div className="flex gap-2">
+                                    {[1, 2, 3, 4, 5].map(val => (
+                                        <button
+                                            key={val}
+                                            onClick={() => setSelfEvaluation(val)}
+                                            className={`flex-1 py-3 rounded-xl border-2 font-bold text-sm transition-all ${
+                                                selfEvaluation === val
+                                                    ? 'bg-brand-primary border-brand-primary text-white shadow-md'
+                                                    : 'bg-white border-slate-200 text-slate-500 hover:border-brand-primary/50'
+                                            }`}
+                                        >
+                                            {val === 1 ? 'Fraca' : val === 2 ? 'Regular' : val === 3 ? 'Boa' : val === 4 ? 'Ótima' : 'Excelente'}
+                                        </button>
+                                    ))}
                                 </div>
                             </div>
-                            
-                            <button 
-                                onClick={finishAll}
-                                className="w-full py-4 bg-brand-gradient text-white rounded-xl font-bold shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-center gap-2"
-                            >
-                                Enviar Cadastro Completo <Send size={20} />
-                            </button>
-                            
-                            <button 
-                                onClick={() => { setAudioBlob(null); setIsRecording(false); setTimeLeft(60); startChallenge(); }}
-                                className="mt-4 text-xs font-bold text-slate-400 hover:text-brand-primary flex items-center justify-center gap-1 mx-auto"
-                            >
-                                <RefreshCw size={12} /> Gravar Novamente
-                            </button>
-                         </div>
-                    ) : (
-                        <p className="text-sm text-slate-400">Processando...</p>
-                    )}
-                 </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-2">Qual seu nível de confiança ao responder?</label>
+                                <div className="flex gap-2">
+                                    {[1, 2, 3, 4, 5].map(val => (
+                                        <button
+                                            key={val}
+                                            onClick={() => setConfidenceScore(val)}
+                                            className={`flex-1 py-3 rounded-xl border-2 font-bold text-sm transition-all ${
+                                                confidenceScore === val
+                                                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
+                                                    : 'bg-white border-slate-200 text-slate-500 hover:border-indigo-400/50'
+                                            }`}
+                                        >
+                                            {val === 1 ? 'Inseguro' : val === 2 ? 'Pouco' : val === 3 ? 'Neutro' : val === 4 ? 'Confiante' : 'Muito'}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-600 mb-2">Qual foi sua estratégia de contorno? (Opcional)</label>
+                                <textarea
+                                    value={strategyNotes}
+                                    onChange={(e) => setStrategyNotes(e.target.value)}
+                                    rows={3}
+                                    className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/10 outline-none text-sm resize-none"
+                                    placeholder="Ex: Usei a técnica de espelhamento para validar a objeção, depois redirecionei com uma pergunta aberta sobre o impacto do problema..."
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="flex gap-3">
+                    <button 
+                        onClick={retryRecording}
+                        className="px-6 py-4 bg-white border-2 border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-all flex items-center justify-center gap-2"
+                    >
+                        <RefreshCw size={16} /> Regravar
+                    </button>
+                    <button 
+                        onClick={finishAll}
+                        disabled={!selfEvaluation || !confidenceScore}
+                        className="flex-1 py-4 bg-brand-gradient text-white rounded-xl font-bold shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                    >
+                        Enviar Cadastro Completo <Send size={20} />
+                    </button>
+                </div>
             </div>
         )}
     </div>
