@@ -1,14 +1,16 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   User, MapPin, DollarSign, Upload, Linkedin, 
   ArrowRight, CheckCircle, BrainCircuit, Briefcase, 
   FileText, ChevronRight, ChevronLeft, Send,
-  Mic, Square, Play, Pause, AlertTriangle, RefreshCw
+  Mic, Square, Play, Pause, AlertTriangle, RefreshCw,
+  Swords, Shield, Target, Trophy, Zap, Crown
 } from 'lucide-react';
 import { fetchStates, fetchCities, State } from '../services/locations';
 import { getRandomChallenge } from '../services/roleChallenges';
-import { BigFiveProfile } from '../types';
+import { getArenaBank, ArenaScenario, ArenaOption, ArenaBank } from '../services/arenaScenarios';
+import { BigFiveProfile, ArenaResponse, ArenaSubmission } from '../types';
 
 // --- QUESTIONS DATABASE CONFIGURATION ---
 // Total: 30 Questions to fit 5 pages of 6.
@@ -67,7 +69,7 @@ const PSYCHOMETRIC_QUESTIONS: QuestionConfig[] = [
 ];
 
 interface OnboardingFlowProps {
-  onCandidateSubmit: (data: any, scores: BigFiveProfile, challengeData: any) => void;
+  onCandidateSubmit: (data: any, scores: BigFiveProfile, challengeData: any, arenaData?: ArenaSubmission) => void;
   onExitPublicMode?: () => void;
 }
 
@@ -109,6 +111,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
   const [selfEvaluation, setSelfEvaluation] = useState(0);
   const [strategyNotes, setStrategyNotes] = useState('');
   
+  // --- STEP 3 STATE (ARENA) ---
+  const [arenaBank, setArenaBank] = useState<ArenaBank | null>(null);
+  const [arenaCurrentIndex, setArenaCurrentIndex] = useState(0);
+  const [arenaResponses, setArenaResponses] = useState<ArenaResponse[]>([]);
+  const [arenaSelectedOption, setArenaSelectedOption] = useState<string | null>(null);
+  const [arenaShowResult, setArenaShowResult] = useState(false);
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<any>(null);
@@ -235,11 +244,54 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
       alert("Por favor, responda todas as perguntas antes de finalizar.");
       return;
     }
+    const bank = getArenaBank(formData.role || 'SDR');
+    setArenaBank(bank);
+    setArenaCurrentIndex(0);
+    setArenaResponses([]);
+    setArenaSelectedOption(null);
+    setArenaShowResult(false);
+    setStep(3);
+  };
+
+  const goToStep4 = () => {
     const challenge = getRandomChallenge(formData.role || 'SDR');
     setActiveChallenge(challenge.text);
     setChallengeCategory(challenge.category);
     setChallengePhase('intro');
-    setStep(3);
+    setStep(4);
+  };
+
+  const handleArenaSelect = (option: ArenaOption, scenario: ArenaScenario) => {
+    setArenaSelectedOption(option.id);
+  };
+
+  const handleArenaConfirm = (scenario: ArenaScenario) => {
+    if (!arenaSelectedOption || !arenaBank) return;
+    const selectedOpt = scenario.options.find(o => o.id === arenaSelectedOption);
+    if (!selectedOpt) return;
+
+    const response: ArenaResponse = {
+      scenarioId: scenario.id,
+      scenarioTitle: scenario.title,
+      selectedOptionId: selectedOpt.id,
+      selectedOptionText: selectedOpt.text,
+      tier: selectedOpt.tier,
+      score: selectedOpt.score,
+    };
+
+    const newResponses = [...arenaResponses, response];
+    setArenaResponses(newResponses);
+    setArenaShowResult(true);
+
+    setTimeout(() => {
+      setArenaShowResult(false);
+      setArenaSelectedOption(null);
+      if (arenaCurrentIndex < arenaBank.scenarios.length - 1) {
+        setArenaCurrentIndex(prev => prev + 1);
+      } else {
+        goToStep4();
+      }
+    }, 1500);
   };
 
   // --- AUDIO & TIMER LOGIC ---
@@ -385,9 +437,17 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
         strategyNotes,
         objectionCategory: challengeCategory,
     };
+
+    const arenaData: ArenaSubmission | undefined = arenaResponses.length > 0 ? {
+      roleCategory: arenaBank?.category || 'SDR_HUNTER',
+      responses: arenaResponses,
+      totalScore: arenaResponses.reduce((sum, r) => sum + r.score, 0),
+      maxScore: arenaResponses.length * 3,
+      completedAt: new Date().toISOString(),
+    } : undefined;
     
-    onCandidateSubmit(formData, bigFiveScores, challengeData);
-    setStep(4);
+    onCandidateSubmit(formData, bigFiveScores, challengeData, arenaData);
+    setStep(5);
   };
 
   // --- RENDERERS ---
@@ -640,7 +700,154 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
     );
   };
 
-  const renderStep3 = () => (
+  const renderStep3Arena = () => {
+    if (!arenaBank) return null;
+    const scenario = arenaBank.scenarios[arenaCurrentIndex];
+    if (!scenario) return null;
+    const progress = ((arenaCurrentIndex + 1) / arenaBank.scenarios.length) * 100;
+    const missionIcons = [Swords, Shield, Target, Zap, Crown];
+    const MissionIcon = missionIcons[arenaCurrentIndex % missionIcons.length];
+
+    return (
+      <div className="animate-in fade-in slide-in-from-bottom-8 duration-500 max-w-2xl mx-auto">
+        {/* LEVEL HEADER */}
+        <div className="relative mb-8">
+          <div className="absolute -inset-1 bg-gradient-to-r from-[#FF7F47] via-[#FF0072] to-[#FF7F47] rounded-2xl blur-sm opacity-30 animate-pulse"></div>
+          <div className="relative bg-slate-900 rounded-2xl p-5 flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-gradient-to-br from-[#FF7F47] to-[#FF0072] rounded-xl flex items-center justify-center shadow-lg shadow-[#FF0072]/30">
+                <Swords size={24} className="text-white" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-[#FF7F47] uppercase tracking-[0.3em]">Arena de Decisão</p>
+                <h2 className="text-lg font-black text-white tracking-tight">LEVEL: {arenaBank.levelTitle}</h2>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] font-bold text-slate-500 uppercase">Missão</p>
+              <p className="text-2xl font-black text-white">{arenaCurrentIndex + 1}<span className="text-slate-500 text-sm">/{arenaBank.scenarios.length}</span></p>
+            </div>
+          </div>
+        </div>
+
+        {/* XP PROGRESS BAR */}
+        <div className="mb-6">
+          <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+            <span>Progresso da Arena</span>
+            <span>{Math.round(progress)}% XP</span>
+          </div>
+          <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-gradient-to-r from-[#FF7F47] to-[#FF0072] rounded-full transition-all duration-700 ease-out"
+              style={{ width: `${progress}%` }}
+            ></div>
+          </div>
+        </div>
+
+        {/* MISSION CARD */}
+        <div className="relative mb-6">
+          <div className="absolute -inset-0.5 bg-gradient-to-r from-[#FF7F47]/20 to-[#FF0072]/20 rounded-3xl"></div>
+          <div className="relative bg-white rounded-3xl p-7 border border-slate-200 shadow-lg">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-gradient-to-br from-slate-800 to-slate-900 rounded-xl flex items-center justify-center">
+                <MissionIcon size={20} className="text-[#FF7F47]" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-[#FF0072] uppercase tracking-widest">Cenário {arenaCurrentIndex + 1}</p>
+                <h3 className="text-base font-black text-slate-800">{scenario.title}</h3>
+              </div>
+            </div>
+            
+            <p className="text-sm text-slate-600 leading-relaxed mb-4">
+              {scenario.narrative}
+            </p>
+
+            <div className="flex gap-2 flex-wrap">
+              {scenario.evaluates.map(trait => (
+                <span key={trait} className="px-2.5 py-1 bg-slate-900 text-[#FF7F47] text-[10px] font-black rounded-lg uppercase tracking-wider">
+                  {trait}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* RESPONSE OPTIONS */}
+        <div className="space-y-3 mb-6">
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Escolha sua Abordagem:</p>
+          {scenario.options.map((option, idx) => {
+            const isSelected = arenaSelectedOption === option.id;
+            const labels = ['A', 'B', 'C'];
+            return (
+              <button
+                key={option.id}
+                onClick={() => !arenaShowResult && handleArenaSelect(option, scenario)}
+                disabled={arenaShowResult}
+                className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-300 group ${
+                  arenaShowResult && isSelected
+                    ? option.tier === 'elite' 
+                      ? 'bg-emerald-50 border-emerald-400 shadow-lg shadow-emerald-100'
+                      : option.tier === 'intermediate'
+                        ? 'bg-yellow-50 border-yellow-400 shadow-lg shadow-yellow-100'
+                        : 'bg-red-50 border-red-400 shadow-lg shadow-red-100'
+                    : isSelected
+                      ? 'bg-slate-900 border-slate-900 text-white shadow-xl shadow-slate-900/30 scale-[1.02]'
+                      : 'bg-white border-slate-200 hover:border-[#FF7F47]/50 hover:shadow-md hover:scale-[1.01]'
+                } ${arenaShowResult ? 'cursor-default' : 'cursor-pointer'}`}
+              >
+                <div className="flex items-start gap-4">
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 transition-all ${
+                    arenaShowResult && isSelected
+                      ? option.tier === 'elite' ? 'bg-emerald-500 text-white' : option.tier === 'intermediate' ? 'bg-yellow-500 text-white' : 'bg-red-500 text-white'
+                      : isSelected
+                        ? 'bg-gradient-to-br from-[#FF7F47] to-[#FF0072] text-white'
+                        : 'bg-slate-100 text-slate-500 group-hover:bg-[#FF7F47]/10 group-hover:text-[#FF7F47]'
+                  }`}>
+                    {arenaShowResult && isSelected ? (
+                      option.tier === 'elite' ? <Trophy size={16} /> : option.tier === 'intermediate' ? <Shield size={16} /> : <AlertTriangle size={16} />
+                    ) : labels[idx]}
+                  </div>
+                  <p className={`text-sm leading-relaxed font-medium ${isSelected && !arenaShowResult ? 'text-white' : 'text-slate-700'}`}>
+                    {option.text}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* RESULT FLASH */}
+        {arenaShowResult && (
+          <div className="text-center py-4 animate-in zoom-in-95 duration-300">
+            {(() => {
+              const selectedOpt = scenario.options.find(o => o.id === arenaSelectedOption);
+              if (!selectedOpt) return null;
+              return (
+                <div className={`inline-flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm ${
+                  selectedOpt.tier === 'elite' ? 'bg-emerald-100 text-emerald-700' : selectedOpt.tier === 'intermediate' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'
+                }`}>
+                  {selectedOpt.tier === 'elite' ? <Trophy size={18} /> : selectedOpt.tier === 'intermediate' ? <Shield size={18} /> : <AlertTriangle size={18} />}
+                  {selectedOpt.tier === 'elite' ? 'Resposta Elite! +3 XP' : selectedOpt.tier === 'intermediate' ? 'Boa Resposta! +2 XP' : 'Resposta Básica. +1 XP'}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* CONFIRM BUTTON */}
+        {arenaSelectedOption && !arenaShowResult && (
+          <button
+            onClick={() => handleArenaConfirm(scenario)}
+            className="w-full py-4 bg-gradient-to-r from-[#FF7F47] to-[#FF0072] text-white rounded-2xl font-black text-sm shadow-xl shadow-[#FF0072]/20 hover:shadow-2xl hover:shadow-[#FF0072]/30 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2"
+          >
+            Confirmar Decisão <ArrowRight size={18} />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderStep4 = () => (
     <div className="animate-in fade-in slide-in-from-bottom-8 duration-500 max-w-2xl mx-auto">
         
         {challengePhase === 'intro' && (
@@ -911,11 +1118,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
       <div className="max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-white/50 overflow-hidden relative">
          
          {/* Top Progress Strip */}
-         {step < 4 && (
+         {step < 5 && (
             <div className="h-2 bg-slate-100 w-full">
                <div 
                   className="h-full bg-brand-gradient transition-all duration-700 ease-out" 
-                  style={{ width: step === 1 ? '30%' : step === 2 ? `${30 + ((currentQuestionBlock + 1) / 5) * 40}%` : '90%' }}
+                  style={{ width: step === 1 ? '20%' : step === 2 ? `${20 + ((currentQuestionBlock + 1) / 5) * 30}%` : step === 3 ? `${50 + (arenaCurrentIndex / 5) * 30}%` : '90%' }}
                ></div>
             </div>
          )}
@@ -923,8 +1130,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
          <div className="p-8 md:p-12">
             {step === 1 && renderStep1()}
             {step === 2 && renderStep2()}
-            {step === 3 && renderStep3()}
-            {step === 4 && renderSuccess()}
+            {step === 3 && renderStep3Arena()}
+            {step === 4 && renderStep4()}
+            {step === 5 && renderSuccess()}
          </div>
       </div>
     </div>

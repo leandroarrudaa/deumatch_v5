@@ -3,7 +3,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { calculateMatch } from './services/matchLogic';
 import { generateAIAnalysis } from './services/aiSimulation'; 
 import { generateTacticalMandateFromGemini } from './services/geminiService';
-import { Job, Candidate, Application, ApplicationStatus, MatchResult, Role, Seniority, BigFiveProfile } from './types';
+import { Job, Candidate, Application, ApplicationStatus, MatchResult, Role, Seniority, BigFiveProfile, ArenaSubmission } from './types';
 import { JobCard } from './components/JobCard';
 import { CandidateCard } from './components/CandidateCard';
 import { KanbanBoard } from './components/KanbanBoard';
@@ -427,7 +427,7 @@ const App: React.FC = () => {
     setEditingCandidate(undefined);
   };
 
-  const handlePublicCandidateSubmit = async (formData: any, scores: BigFiveProfile, challengeData: any) => {
+  const handlePublicCandidateSubmit = async (formData: any, scores: BigFiveProfile, challengeData: any, arenaData?: ArenaSubmission) => {
     const analysis = generateAIAnalysis(scores, formData.fullName);
     const locationString = formData.locationState ? `${formData.locationCity} - ${formData.locationState}` : 'Remoto';
     const newCandidate: Candidate = {
@@ -448,7 +448,8 @@ const App: React.FC = () => {
        challengeSubmission: {
            ...challengeData,
            communicationScore: analysis.communicationScore || 7.5
-       }
+       },
+       arenaSubmission: arenaData || undefined,
     };
     try {
       const res = await fetch('/api/candidates', {

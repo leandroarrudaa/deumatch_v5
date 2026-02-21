@@ -1,5 +1,5 @@
 
-import { BigFiveProfile, PsychometricSubTraits, Job, Candidate } from '../types';
+import { BigFiveProfile, PsychometricSubTraits, Job, Candidate, ArenaSubmission, ArenaResponse } from '../types';
 
 // --- HELPER: Randomize within range ---
 const randomize = (base: number, variance = 8) => {
@@ -259,6 +259,89 @@ export const generatePdfReportData = (candidate: Candidate): PdfReportData => {
         managerManual: manager,
         synthesis: { text: synthesisText }
     };
+};
+
+// --- ARENA CROSS-REFERENCE ANALYSIS ---
+
+export const generateArenaFeedback = (candidate: Candidate, arenaSubmission: ArenaSubmission): string => {
+  const { bigFive } = candidate;
+  const sub = candidate.subTraits || calculateSubTraits(bigFive);
+  const responses = arenaSubmission.responses;
+  const totalScore = arenaSubmission.totalScore;
+  const maxScore = arenaSubmission.maxScore || 1;
+  const percentage = Math.round((totalScore / maxScore) * 100);
+  const category = arenaSubmission.roleCategory;
+
+  let feedback = "";
+
+  feedback += `ANÁLISE CRUZADA: ARENA DE DECISÃO vs. PERFIL PSICOMÉTRICO\n`;
+  feedback += `Pontuação na Arena: ${totalScore}/${maxScore} (${percentage}%)\n\n`;
+
+  const amateurResponses = responses.filter(r => r.tier === 'amateur');
+  const eliteResponses = responses.filter(r => r.tier === 'elite');
+  const intermediateResponses = responses.filter(r => r.tier === 'intermediate');
+
+  if (percentage >= 80) {
+    feedback += `O candidato demonstrou um nível ELITE de tomada de decisão na simulação, acertando ${eliteResponses.length} de ${responses.length} cenários com respostas de alto calibre. `;
+  } else if (percentage >= 60) {
+    feedback += `O candidato demonstrou um nível INTERMEDIÁRIO de tomada de decisão na simulação, com ${eliteResponses.length} respostas elite e ${intermediateResponses.length} intermediárias. `;
+  } else {
+    feedback += `O candidato demonstrou um nível BÁSICO de tomada de decisão na simulação, com ${amateurResponses.length} de ${responses.length} respostas no nível amador. `;
+  }
+
+  feedback += "\n\n";
+
+  if (category === 'SDR_HUNTER') {
+    if (bigFive.extraversion > 70 && amateurResponses.length >= 2) {
+      feedback += `GAP IDENTIFICADO: Embora o teste psicométrico aponte alta Extroversão (${bigFive.extraversion}%), indicando facilidade social e energia para prospecção, na simulação o candidato escolheu abordagens passivas em ${amateurResponses.length} cenários. Isso sugere que, apesar do perfil naturalmente comunicativo, falta repertório tático de contorno de objeções — a energia está lá, mas o 'playbook' precisa ser construído via treinamento.`;
+    } else if (bigFive.stability > 70 && amateurResponses.some(r => r.scenarioTitle.includes('Desligar'))) {
+      feedback += `GAP IDENTIFICADO: O Big Five revela alta Estabilidade Emocional (${bigFive.stability}%), sugerindo resiliência a rejeição. Porém, no cenário de "Desligar na Cara", o candidato optou pela via de menor confronto. Isso pode indicar que a resiliência é mais cognitiva (processa bem internamente) do que comportamental (não converte em ação imediata de persistência).`;
+    } else if (sub.influencia > 70 && eliteResponses.length >= 3) {
+      feedback += `CONFIRMAÇÃO DE PERFIL: O alto índice de Influência (${sub.influencia}%) do teste psicométrico foi validado na Arena. O candidato demonstrou capacidade real de contornar objeções com criatividade e persuasão em ${eliteResponses.length} cenários. Este perfil está pronto para operações de prospecção de alta complexidade.`;
+    } else {
+      feedback += `O desempenho na Arena está alinhado com o perfil psicométrico. A combinação de Energia (${sub.energia}%) e Resiliência (Vulnerabilidade: ${sub.vulnerabilidade}%) se traduz em escolhas ${percentage >= 60 ? 'consistentes' : 'que precisam de desenvolvimento'} nos cenários de prospecção.`;
+    }
+  } else if (category === 'CLOSER_AE') {
+    if (sub.competicao > 70 && amateurResponses.length >= 2) {
+      feedback += `GAP IDENTIFICADO: O teste indica alta Competição (${sub.competicao}%), sugerindo um instinto forte de "caçador" que busca vencer a negociação. Contudo, na simulação, o candidato cedeu facilmente em ${amateurResponses.length} cenários, oferecendo descontos ou recuando ante objeções. O drive competitivo existe na autopercepção, mas não se traduziu em tática de fechamento — pode indicar falta de experiência prática em mesas de negociação de alta pressão.`;
+    } else if (sub.confronto > 60 && amateurResponses.some(r => r.scenarioTitle.includes('Sócio'))) {
+      feedback += `GAP IDENTIFICADO: Embora o candidato tenha alto Confronto (${sub.confronto}%) no perfil, indicando disposição para enfrentar resistência, na simulação de "Preciso falar com meu sócio" ele aceitou a objeção sem questionar. Isso revela um ponto cego: ele confronta quando tem certeza, mas recua quando a objeção envolve terceiros ou decisores ocultos. Necessita treinamento em multi-threading de stakeholders.`;
+    } else if (eliteResponses.length >= 4) {
+      feedback += `CONFIRMAÇÃO DE PERFIL: O candidato demonstrou maestria no fechamento com ${eliteResponses.length} respostas elite. Seu perfil de Assertividade (${sub.influencia}%) e Competição (${sub.competicao}%) se confirma na prática: ele não cede terreno, reframing objeções com técnica e mantendo o controle do frame da negociação.`;
+    } else {
+      feedback += `O perfil de fechamento mostra ${percentage >= 60 ? 'potencial' : 'necessidade de desenvolvimento'}. A combinação de Assertividade e Confronto do Big Five se manifesta de forma ${amateurResponses.length > eliteResponses.length ? 'inconsistente' : 'progressiva'} nos cenários práticos.`;
+    }
+  } else {
+    if (sub.planejado > 70 && amateurResponses.length >= 2) {
+      feedback += `GAP IDENTIFICADO: O Big Five revela alto Planejamento (${sub.planejado}%), mas na Arena de gestão, o candidato optou por abordagens reativas e diretas em ${amateurResponses.length} cenários, evitando soluções estruturais. Isso sugere que, embora ele planeje bem processos e tarefas, em situações de liderança sob pressão ele regride para um modo de "comando e controle" em vez de construir soluções sistêmicas.`;
+    } else if (sub.sensibilidade > 70 && amateurResponses.some(r => r.scenarioTitle.includes('Feedback'))) {
+      feedback += `GAP IDENTIFICADO: Alta Sensibilidade interpessoal (${sub.sensibilidade}%) não se traduziu em habilidade de conduzir conversas difíceis. No cenário de feedback após demissão, o candidato evitou a vulnerabilidade, optando por uma abordagem distante. Líderes com alta sensibilidade frequentemente evitam a dor alheia — o que paradoxalmente os torna menos eficientes em momentos que exigem presença emocional.`;
+    } else if (sub.ambicao > 70 && amateurResponses.some(r => r.scenarioTitle.includes('CRM') || r.scenarioTitle.includes('Pipeline'))) {
+      feedback += `GAP IDENTIFICADO: Embora o candidato tenha alta Ambição (${sub.ambicao}%), na simulação de gestão ele demonstrou dificuldade em delegar e estruturar processos, preferindo centralizar a execução. O perfil ambicioso tende a "fazer ele mesmo" ao invés de construir o sistema. GAP de Liderança identificado: o candidato precisa evoluir de "executor estrela" para "construtor de máquina".`;
+    } else if (eliteResponses.length >= 4) {
+      feedback += `CONFIRMAÇÃO DE PERFIL: O candidato demonstrou maturidade de liderança com ${eliteResponses.length} respostas elite. Seus índices de Julgamento (${sub.julgamento}%) e Planejamento (${sub.planejado}%) se traduziram em decisões estruturadas que priorizam o sistema sobre o improviso. Este perfil está preparado para liderar equipes comerciais de média e alta complexidade.`;
+    } else {
+      feedback += `O perfil de gestão apresenta ${percentage >= 60 ? 'fundamentos sólidos' : 'oportunidades de desenvolvimento significativas'}. A transição de contribuidor individual para líder exige refinamento nas áreas de delegação, comunicação sob pressão e construção de processos.`;
+    }
+  }
+
+  feedback += "\n\n";
+
+  if (amateurResponses.length > 0) {
+    feedback += "CENÁRIOS DE ATENÇÃO:\n";
+    amateurResponses.forEach(r => {
+      feedback += `• ${r.scenarioTitle}: Resposta no nível básico — indica necessidade de desenvolvimento tático nesta competência.\n`;
+    });
+  }
+
+  if (eliteResponses.length > 0) {
+    feedback += "\nCENÁRIOS DE DESTAQUE:\n";
+    eliteResponses.forEach(r => {
+      feedback += `• ${r.scenarioTitle}: Resposta no nível elite — demonstra domínio real desta competência.\n`;
+    });
+  }
+
+  return feedback;
 };
 
 // ... keep existing exports for compatibility if needed ...

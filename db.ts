@@ -76,8 +76,8 @@ export async function getCandidateById(id: string) {
 
 export async function createCandidate(candidate: any) {
   const result = await pool.query(
-    `INSERT INTO candidates (id, name, role, seniority, avatar_url, bio, location, skills, salary_expectation, phone, resume_url, big_five, sub_traits, archetype, personality_summary, likely_behavior, area_of_potency, top_sub_traits, sincerity_score, challenge_submission)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+    `INSERT INTO candidates (id, name, role, seniority, avatar_url, bio, location, skills, salary_expectation, phone, resume_url, big_five, sub_traits, archetype, personality_summary, likely_behavior, area_of_potency, top_sub_traits, sincerity_score, challenge_submission, arena_submission)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
      RETURNING *`,
     [
       candidate.id, candidate.name, candidate.role, candidate.seniority,
@@ -88,7 +88,8 @@ export async function createCandidate(candidate: any) {
       candidate.archetype || '', candidate.personalitySummary || '',
       candidate.likelyBehavior || '', candidate.areaOfPotency || '',
       JSON.stringify(candidate.topSubTraits || []), candidate.sincerityScore || 0,
-      candidate.challengeSubmission ? JSON.stringify(candidate.challengeSubmission) : null
+      candidate.challengeSubmission ? JSON.stringify(candidate.challengeSubmission) : null,
+      candidate.arenaSubmission ? JSON.stringify(candidate.arenaSubmission) : null
     ]
   );
   return rowToCandidate(result.rows[0]);
@@ -96,8 +97,8 @@ export async function createCandidate(candidate: any) {
 
 export async function updateCandidate(id: string, candidate: any) {
   const result = await pool.query(
-    `UPDATE candidates SET name=$1, role=$2, seniority=$3, avatar_url=$4, bio=$5, location=$6, skills=$7, salary_expectation=$8, phone=$9, resume_url=$10, big_five=$11, sub_traits=$12, archetype=$13, personality_summary=$14, likely_behavior=$15, area_of_potency=$16, top_sub_traits=$17, sincerity_score=$18, challenge_submission=$19, updated_at=NOW()
-     WHERE id=$20 RETURNING *`,
+    `UPDATE candidates SET name=$1, role=$2, seniority=$3, avatar_url=$4, bio=$5, location=$6, skills=$7, salary_expectation=$8, phone=$9, resume_url=$10, big_five=$11, sub_traits=$12, archetype=$13, personality_summary=$14, likely_behavior=$15, area_of_potency=$16, top_sub_traits=$17, sincerity_score=$18, challenge_submission=$19, arena_submission=$20, updated_at=NOW()
+     WHERE id=$21 RETURNING *`,
     [
       candidate.name, candidate.role, candidate.seniority,
       candidate.avatarUrl || '', candidate.bio || '', candidate.location || '',
@@ -108,6 +109,7 @@ export async function updateCandidate(id: string, candidate: any) {
       candidate.likelyBehavior || '', candidate.areaOfPotency || '',
       JSON.stringify(candidate.topSubTraits || []), candidate.sincerityScore || 0,
       candidate.challengeSubmission ? JSON.stringify(candidate.challengeSubmission) : null,
+      candidate.arenaSubmission ? JSON.stringify(candidate.arenaSubmission) : null,
       id
     ]
   );
@@ -270,6 +272,7 @@ function rowToCandidate(row: any) {
     topSubTraits: row.top_sub_traits || [],
     sincerityScore: parseFloat(row.sincerity_score) || 0,
     challengeSubmission: row.challenge_submission || undefined,
+    arenaSubmission: row.arena_submission || undefined,
   };
 }
 

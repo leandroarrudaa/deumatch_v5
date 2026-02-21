@@ -1,10 +1,11 @@
 
 import React from 'react';
 import { Candidate, MatchResult } from '../types';
-import { generatePdfReportData } from '../services/aiSimulation';
+import { generatePdfReportData, generateArenaFeedback } from '../services/aiSimulation';
 import { 
   Zap, BrainCircuit, Target, 
-  Activity, ShieldAlert, Award, Mic, MessageSquare, Star
+  Activity, ShieldAlert, Award, Mic, MessageSquare, Star,
+  Swords, Trophy, Shield, AlertTriangle
 } from 'lucide-react';
 
 interface CandidateDossierProps {
@@ -238,6 +239,86 @@ export const CandidateDossier: React.FC<CandidateDossierProps> = ({ candidate })
                         </p>
                     </div>
                 )}
+            </div>
+        )}
+
+        {/* 6. ARENA DE DECISÃO */}
+        {candidate.arenaSubmission && (
+            <div className="relative">
+                <div className="absolute -inset-0.5 bg-gradient-to-r from-[#FF7F47]/10 to-[#FF0072]/10 rounded-[28px]"></div>
+                <div className="relative bg-white rounded-3xl p-8 border border-slate-200 shadow-sm overflow-hidden">
+                    <div className="absolute top-0 left-0 w-2 h-full bg-gradient-to-b from-[#FF7F47] to-[#FF0072]"></div>
+                    
+                    {/* Header */}
+                    <div className="flex items-center gap-4 mb-6">
+                        <div className="p-3 bg-slate-900 rounded-2xl">
+                            <Swords size={28} className="text-[#FF7F47]" />
+                        </div>
+                        <div>
+                            <p className="text-xs font-bold text-[#FF0072] uppercase tracking-widest">Arena de Decisão</p>
+                            <h3 className="text-xl font-black text-slate-800">Simulação Tática</h3>
+                        </div>
+                        <div className="ml-auto text-right">
+                            <p className="text-xs font-bold text-slate-400 uppercase">Score</p>
+                            <p className="text-2xl font-black text-slate-800">
+                                {candidate.arenaSubmission.totalScore}
+                                <span className="text-sm text-slate-400">/{candidate.arenaSubmission.maxScore}</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Score Bar */}
+                    <div className="mb-6">
+                        <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
+                            <div 
+                                className="h-full bg-gradient-to-r from-[#FF7F47] to-[#FF0072] rounded-full"
+                                style={{ width: `${(candidate.arenaSubmission.totalScore / candidate.arenaSubmission.maxScore) * 100}%` }}
+                            ></div>
+                        </div>
+                        <div className="flex justify-between mt-1">
+                            <span className="text-[10px] font-bold text-slate-400">0</span>
+                            <span className="text-[10px] font-bold text-slate-400">
+                                {Math.round((candidate.arenaSubmission.totalScore / candidate.arenaSubmission.maxScore) * 100)}% de acerto
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">{candidate.arenaSubmission.maxScore}</span>
+                        </div>
+                    </div>
+
+                    {/* Per-Scenario Results */}
+                    <div className="space-y-3 mb-6">
+                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Desempenho por Cenário</p>
+                        {candidate.arenaSubmission.responses.map((response, idx) => (
+                            <div key={response.scenarioId} className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
+                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    response.tier === 'elite' ? 'bg-emerald-100 text-emerald-600' : response.tier === 'intermediate' ? 'bg-yellow-100 text-yellow-600' : 'bg-red-100 text-red-600'
+                                }`}>
+                                    {response.tier === 'elite' ? <Trophy size={16} /> : response.tier === 'intermediate' ? <Shield size={16} /> : <AlertTriangle size={16} />}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-bold text-slate-700 truncate">{response.scenarioTitle}</p>
+                                    <p className="text-[10px] text-slate-400 truncate">{response.selectedOptionText}</p>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                                    response.tier === 'elite' ? 'bg-emerald-100 text-emerald-700' : response.tier === 'intermediate' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'
+                                }`}>
+                                    {response.tier === 'elite' ? 'Elite' : response.tier === 'intermediate' ? 'Bom' : 'Básico'}
+                                </span>
+                                <span className="text-sm font-black text-slate-700 w-6 text-right">+{response.score}</span>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* AI Cross-Reference Feedback */}
+                    <div className="bg-slate-900 rounded-2xl p-6 text-white">
+                        <div className="flex items-center gap-2 mb-4">
+                            <BrainCircuit size={18} className="text-[#FF7F47]" />
+                            <p className="text-xs font-black text-[#FF7F47] uppercase tracking-widest">Inteligência Cruzada • Big Five vs Arena</p>
+                        </div>
+                        <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+                            {generateArenaFeedback(candidate, candidate.arenaSubmission)}
+                        </p>
+                    </div>
+                </div>
             </div>
         )}
 

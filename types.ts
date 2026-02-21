@@ -85,6 +85,27 @@ export interface Candidate {
     selfEvaluation?: number;
     objectionCategory?: string;
   };
+
+  // Arena de Decisão
+  arenaSubmission?: ArenaSubmission;
+}
+
+export interface ArenaResponse {
+  scenarioId: string;
+  scenarioTitle: string;
+  selectedOptionId: string;
+  selectedOptionText: string;
+  tier: 'amateur' | 'intermediate' | 'elite';
+  score: number;
+}
+
+export interface ArenaSubmission {
+  roleCategory: string;
+  responses: ArenaResponse[];
+  totalScore: number;
+  maxScore: number;
+  completedAt: string;
+  arenaFeedback?: string;
 }
 
 export interface Job {
