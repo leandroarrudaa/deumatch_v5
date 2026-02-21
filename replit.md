@@ -14,6 +14,7 @@ The app operates in Portuguese (Brazilian) and targets the Brazilian market, int
 - PDF report generation for candidate dossiers using jsPDF
 - Public onboarding flow for candidates to self-register and take personality assessments
 - Role-play challenge prompts for sales simulation interviews
+- PostgreSQL database for persistent storage of all platform data
 
 ## User Preferences
 
@@ -23,12 +24,46 @@ Preferred communication style: Simple, everyday language.
 
 ### Architecture
 - **Frontend:** React 19 SPA with TypeScript, built with Vite (served via Express middleware)
-- **Backend:** Express server (`server.ts`) running on port 5000, serves the Vite app and provides API endpoints
+- **Backend:** Express server (`server.ts`) running on port 5000, serves the Vite app and provides REST API endpoints
+- **Database:** PostgreSQL (Neon-backed via Replit). Schema in `db.ts` with tables: `jobs`, `candidates`, `applications`. Uses JSONB for nested data (bigFive, subTraits, skills, etc.)
 - **Styling:** Tailwind CSS loaded via CDN (`cdn.tailwindcss.com`), with custom brand colors (orange `#FF7F47`, pink `#FF0072`, dark grey `#404040`) and Inter font
 - **Icons:** Lucide React for all iconography
-- **State Management:** React `useState` and `useMemo` hooks — no external state library. All state lives in `App.tsx` as the top-level orchestrator
-- **Data Storage:** All data is in-memory using mock data from `services/mockData.ts` (no database)
-- **AI Integration:** Gemini 2.0 Flash API called server-side via `/api/generate-mandate` endpoint for generating tactical job summaries
+- **State Management:** React `useState` and `useMemo` hooks — no external state library. State initialized from API calls on mount
+- **AI Integration:** Gemini 3.1 Pro API called server-side via `/api/generate-mandate` endpoint for generating tactical job summaries
+
+### Database Schema
+
+**Tables:**
+- `jobs` — TEXT PK (`id`), stores role details, company info, salary range (JSONB), required skills (JSONB), culture fit (JSONB), tech stack (JSONB), daily routine (JSONB), tactical mandate, deadlines
+- `candidates` — TEXT PK (`id`), stores profile info, Big Five scores (JSONB), 20 sub-traits (JSONB), skills (JSONB), archetype, AI-generated narratives, challenge submissions (JSONB)
+- `applications` — SERIAL PK, composite unique on (job_id, candidate_id), status tracking for Kanban pipeline
+
+**Key Design Decisions:**
+- TEXT primary keys to match existing frontend ID generation (`j${Date.now()}`, `c${Date.now()}`)
+- JSONB columns for arrays and nested objects to keep schema simple and aligned with TypeScript types
+- Indexes on role, active status, and application foreign keys for query performance
+- Auto-seed from `services/mockData.ts` on first startup (idempotent check)
+
+### REST API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/jobs` | List all jobs |
+| GET | `/api/jobs/:id` | Get single job |
+| POST | `/api/jobs` | Create job |
+| PUT | `/api/jobs/:id` | Update job |
+| DELETE | `/api/jobs/:id` | Delete job |
+| GET | `/api/candidates` | List all candidates |
+| GET | `/api/candidates/:id` | Get single candidate |
+| POST | `/api/candidates` | Create candidate |
+| PUT | `/api/candidates/:id` | Update candidate |
+| DELETE | `/api/candidates/:id` | Delete candidate |
+| GET | `/api/applications` | List all applications |
+| POST | `/api/applications` | Create application (upsert) |
+| PATCH | `/api/applications/:jobId/:candidateId` | Update application status |
+| DELETE | `/api/applications/:jobId/:candidateId` | Delete application |
+| GET | `/api/stats` | Dashboard statistics |
+| POST | `/api/generate-mandate` | Generate tactical mandate via Gemini AI |
 
 ### Key Architectural Decisions
 
@@ -40,7 +75,7 @@ Preferred communication style: Simple, everyday language.
 2. **Psychometric System (`types.ts` + `services/aiSimulation.ts`):**
    - Big Five model with 5 top-level traits: Openness, Conscientiousness, Extraversion, Agreeableness, Stability
    - 20 sub-traits (facets) calculated deterministically from the Big Five scores with controlled randomization
-   - AI narrative generation is simulated locally (no actual AI calls in current code), producing archetype labels, behavioral predictions, and sales DNA narratives
+   - AI narrative generation is simulated locally, producing archetype labels, behavioral predictions, and sales DNA narratives
 
 3. **Onboarding Flow (`components/OnboardingFlow.tsx`):**
    - 30-question psychometric assessment organized in 5 pages of 6 questions
@@ -56,10 +91,11 @@ Preferred communication style: Simple, everyday language.
    - `App.tsx` — Root component, holds all state, manages tab navigation (Jobs, Talent Pool, Onboarding)
    - `components/` — Presentational components: `JobCard`, `CandidateCard`, `KanbanBoard`, `Modal`, `Badge`, `MatchRing`, `BigFiveRadar`, `BigFiveStats`, `CandidateDossier`, `AddJobForm`, `AddCandidateForm`, `JobDetailView`, `TalentMatchView`, `OnboardingFlow`, `RecruiterDashboard`
    - `services/` — Business logic and data: `matchLogic.ts`, `aiSimulation.ts`, `mockData.ts`, `locations.ts`, `pdfGenerator.ts`, `roleChallenges.ts`
+   - `db.ts` — Database access layer with CRUD functions and row mappers (snake_case DB → camelCase TypeScript)
 
 6. **Routing:** No router library — navigation is handled via state (`activeTab`, modal visibility flags) in `App.tsx`
 
-7. **Gemini API Integration:** The `GEMINI_API_KEY` secret is used server-side only (in `server.ts`). The `/api/generate-mandate` endpoint calls Gemini 2.0 Flash to auto-generate a "Resumo Tático da Vaga" whenever a new job is created or edited. The API key is never exposed to the client.
+7. **Gemini API Integration:** The `GEMINI_API_KEY` secret is used server-side only (in `server.ts`). The `/api/generate-mandate` endpoint calls Gemini 3.1 Pro to auto-generate a "Resumo Tático da Vaga" whenever a new job is created or edited. The API key is never exposed to the client.
 
 ### Data Model (defined in `types.ts`)
 - **Job:** Role, seniority, location, salary range, company details, ICP, tech stack, daily routine, psychometric requirements
@@ -73,6 +109,7 @@ Preferred communication style: Simple, everyday language.
 ### Runtime Dependencies
 - **React 19** + **React DOM** — UI framework
 - **Express** — Backend HTTP server
+- **pg** — PostgreSQL client for Node.js
 - **Lucide React** — Icon library
 - **jsPDF** — Client-side PDF generation for candidate reports
 
@@ -81,11 +118,12 @@ Preferred communication style: Simple, everyday language.
 - **@vitejs/plugin-react** — React Fast Refresh
 - **TypeScript 5.8** — Type checking
 - **tsx** — TypeScript execution for server.ts
+- **@types/pg** — TypeScript types for pg
 
 ### External APIs
 - **IBGE API** (`servicodados.ibge.gov.br`) — Fetches Brazilian states and cities for location dropdowns. Results are cached in memory to minimize requests.
-- **UI Avatars** (`ui-avatars.com`) — Generates avatar images from initials for mock candidate data
-- **Gemini 2.0 Flash API** — Called server-side to generate tactical job summaries ("Resumo Tático da Vaga") when jobs are created or edited.
+- **UI Avatars** (`ui-avatars.com`) — Generates avatar images from initials for candidate data
+- **Gemini 3.1 Pro API** — Called server-side to generate tactical job summaries ("Resumo Tático da Vaga") when jobs are created or edited.
 
-### No Database
-The application currently has no persistent storage. All data lives in React state initialized from `services/mockData.ts`. If adding persistence, the data model in `types.ts` should guide schema design.
+## Recent Changes
+- **2026-02-21:** Integrated PostgreSQL database for persistent storage. Created `db.ts` with full CRUD operations for jobs, candidates, and applications. Added REST API endpoints in `server.ts`. Frontend now loads data from API on mount and persists all changes (create/update job, create/update candidate, pipeline moves, invites). Database auto-seeds from mock data on first startup. Added dashboard stats endpoint.

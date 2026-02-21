@@ -1,10 +1,177 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
+import * as db from './db';
 
 const app = express();
 app.use(express.json());
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+
+// ==================== JOBS API ====================
+
+app.get('/api/jobs', async (_req, res) => {
+  try {
+    const jobs = await db.getAllJobs();
+    res.json(jobs);
+  } catch (error) {
+    console.error('Error fetching jobs:', error);
+    res.status(500).json({ error: 'Erro ao buscar vagas.' });
+  }
+});
+
+app.get('/api/jobs/:id', async (req, res) => {
+  try {
+    const job = await db.getJobById(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Vaga não encontrada.' });
+    res.json(job);
+  } catch (error) {
+    console.error('Error fetching job:', error);
+    res.status(500).json({ error: 'Erro ao buscar vaga.' });
+  }
+});
+
+app.post('/api/jobs', async (req, res) => {
+  try {
+    const job = await db.createJob(req.body);
+    res.status(201).json(job);
+  } catch (error) {
+    console.error('Error creating job:', error);
+    res.status(500).json({ error: 'Erro ao criar vaga.' });
+  }
+});
+
+app.put('/api/jobs/:id', async (req, res) => {
+  try {
+    const job = await db.updateJob(req.params.id, req.body);
+    if (!job) return res.status(404).json({ error: 'Vaga não encontrada.' });
+    res.json(job);
+  } catch (error) {
+    console.error('Error updating job:', error);
+    res.status(500).json({ error: 'Erro ao atualizar vaga.' });
+  }
+});
+
+app.delete('/api/jobs/:id', async (req, res) => {
+  try {
+    await db.deleteJob(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting job:', error);
+    res.status(500).json({ error: 'Erro ao deletar vaga.' });
+  }
+});
+
+// ==================== CANDIDATES API ====================
+
+app.get('/api/candidates', async (_req, res) => {
+  try {
+    const candidates = await db.getAllCandidates();
+    res.json(candidates);
+  } catch (error) {
+    console.error('Error fetching candidates:', error);
+    res.status(500).json({ error: 'Erro ao buscar candidatos.' });
+  }
+});
+
+app.get('/api/candidates/:id', async (req, res) => {
+  try {
+    const candidate = await db.getCandidateById(req.params.id);
+    if (!candidate) return res.status(404).json({ error: 'Candidato não encontrado.' });
+    res.json(candidate);
+  } catch (error) {
+    console.error('Error fetching candidate:', error);
+    res.status(500).json({ error: 'Erro ao buscar candidato.' });
+  }
+});
+
+app.post('/api/candidates', async (req, res) => {
+  try {
+    const candidate = await db.createCandidate(req.body);
+    res.status(201).json(candidate);
+  } catch (error) {
+    console.error('Error creating candidate:', error);
+    res.status(500).json({ error: 'Erro ao criar candidato.' });
+  }
+});
+
+app.put('/api/candidates/:id', async (req, res) => {
+  try {
+    const candidate = await db.updateCandidate(req.params.id, req.body);
+    if (!candidate) return res.status(404).json({ error: 'Candidato não encontrado.' });
+    res.json(candidate);
+  } catch (error) {
+    console.error('Error updating candidate:', error);
+    res.status(500).json({ error: 'Erro ao atualizar candidato.' });
+  }
+});
+
+app.delete('/api/candidates/:id', async (req, res) => {
+  try {
+    await db.deleteCandidate(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting candidate:', error);
+    res.status(500).json({ error: 'Erro ao deletar candidato.' });
+  }
+});
+
+// ==================== APPLICATIONS API ====================
+
+app.get('/api/applications', async (_req, res) => {
+  try {
+    const applications = await db.getAllApplications();
+    res.json(applications);
+  } catch (error) {
+    console.error('Error fetching applications:', error);
+    res.status(500).json({ error: 'Erro ao buscar candidaturas.' });
+  }
+});
+
+app.post('/api/applications', async (req, res) => {
+  try {
+    const application = await db.createApplication(req.body);
+    res.status(201).json(application);
+  } catch (error) {
+    console.error('Error creating application:', error);
+    res.status(500).json({ error: 'Erro ao criar candidatura.' });
+  }
+});
+
+app.patch('/api/applications/:jobId/:candidateId', async (req, res) => {
+  try {
+    const { status } = req.body;
+    const application = await db.updateApplicationStatus(req.params.jobId, req.params.candidateId, status);
+    if (!application) return res.status(404).json({ error: 'Candidatura não encontrada.' });
+    res.json(application);
+  } catch (error) {
+    console.error('Error updating application:', error);
+    res.status(500).json({ error: 'Erro ao atualizar candidatura.' });
+  }
+});
+
+app.delete('/api/applications/:jobId/:candidateId', async (req, res) => {
+  try {
+    await db.deleteApplication(req.params.jobId, req.params.candidateId);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting application:', error);
+    res.status(500).json({ error: 'Erro ao deletar candidatura.' });
+  }
+});
+
+// ==================== STATS API ====================
+
+app.get('/api/stats', async (_req, res) => {
+  try {
+    const stats = await db.getDashboardStats();
+    res.json(stats);
+  } catch (error) {
+    console.error('Error fetching stats:', error);
+    res.status(500).json({ error: 'Erro ao buscar estatísticas.' });
+  }
+});
+
+// ==================== GEMINI API ====================
 
 app.post('/api/generate-mandate', async (req, res) => {
   if (!GEMINI_API_KEY) {
@@ -114,6 +281,8 @@ Responda APENAS com o texto do resumo tático, sem explicações adicionais.`;
 }
 
 async function startServer() {
+  await db.seedDatabase();
+
   const vite = await createViteServer({
     server: { middlewareMode: true },
     appType: 'spa',

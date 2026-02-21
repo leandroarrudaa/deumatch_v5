@@ -1,6 +1,5 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { MOCK_JOBS, MOCK_CANDIDATES } from './services/mockData';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { calculateMatch } from './services/matchLogic';
 import { generateAIAnalysis } from './services/aiSimulation'; 
 import { generateTacticalMandateFromGemini } from './services/geminiService';
@@ -48,12 +47,13 @@ const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   
   // Data
-  const [jobs, setJobs] = useState<Job[]>(MOCK_JOBS);
-  const [candidates, setCandidates] = useState<Candidate[]>(MOCK_CANDIDATES);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [jobViewMode, setJobViewMode] = useState<JobViewMode>('details');
   const [editingJob, setEditingJob] = useState<Job | undefined>(undefined);
   const [editingCandidate, setEditingCandidate] = useState<Candidate | undefined>(undefined);
+  const [isLoading, setIsLoading] = useState(true);
   
   // Match Context State (For adding candidate from profile to job)
   const [previewJobContext, setPreviewJobContext] = useState<{ job: Job, candidate: Candidate } | null>(null);
@@ -70,11 +70,7 @@ const App: React.FC = () => {
   const [filterCity, setFilterCity] = useState<string>('');
   const [showKanbanFilters, setShowKanbanFilters] = useState(false);
 
-  const [applications, setApplications] = useState<Application[]>([
-    { jobId: 'j1', candidateId: 'c1', status: 'interview', appliedAt: '2023-10-26' },
-    { jobId: 'j1', candidateId: 'c4', status: 'top_talent', appliedAt: '2023-10-27' },
-    { jobId: 'j2', candidateId: 'c2', status: 'sent_to_company', appliedAt: '2023-10-22' }
-  ]);
+  const [applications, setApplications] = useState<Application[]>([]);
 
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [isAddJobModalOpen, setIsAddJobModalOpen] = useState(false);
@@ -84,6 +80,33 @@ const App: React.FC = () => {
   const [candidateDetail, setCandidateDetail] = useState<{ candidate: Candidate, match?: MatchResult, status?: ApplicationStatus } | null>(null);
 
   const selectedJob = jobs.find(j => j.id === selectedJobId);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [jobsRes, candidatesRes, appsRes] = await Promise.all([
+        fetch('/api/jobs'),
+        fetch('/api/candidates'),
+        fetch('/api/applications'),
+      ]);
+      const [jobsData, candidatesData, appsData] = await Promise.all([
+        jobsRes.json(),
+        candidatesRes.json(),
+        appsRes.json(),
+      ]);
+      setJobs(jobsData);
+      setCandidates(candidatesData);
+      setApplications(appsData);
+    } catch (error) {
+      console.error('Error loading data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  // Load data from API on mount
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   // Load States on mount
   useEffect(() => {
@@ -178,19 +201,38 @@ const App: React.FC = () => {
   }, [candidates, searchQuery, roleFilter, seniorityFilter, filterState, filterCity]);
 
   // Actions
-  const handleMoveCandidate = (candidateId: string, newStatus: ApplicationStatus) => {
+  const handleMoveCandidate = async (candidateId: string, newStatus: ApplicationStatus) => {
     if (!selectedJobId) return;
     setApplications(prev => prev.map(app => (app.candidateId === candidateId && app.jobId === selectedJobId) ? { ...app, status: newStatus } : app));
+    try {
+      await fetch(`/api/applications/${selectedJobId}/${candidateId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+    } catch (error) {
+      console.error('Error updating application status:', error);
+    }
   };
 
-  const handleAddToPipeline = (candidateId: string) => {
+  const handleAddToPipeline = async (candidateId: string) => {
     if (!selectedJobId) return;
     if (applications.some(app => app.jobId === selectedJobId && app.candidateId === candidateId)) {
         alert("Candidato já está no pipeline.");
         return;
     }
-    setApplications(prev => [...prev, { jobId: selectedJobId, candidateId: candidateId, status: 'top_talent', appliedAt: new Date().toISOString().split('T')[0] }]);
+    const newApp = { jobId: selectedJobId, candidateId: candidateId, status: 'top_talent', appliedAt: new Date().toISOString().split('T')[0] };
+    setApplications(prev => [...prev, newApp]);
     alert("Candidato adicionado ao pipeline com sucesso!");
+    try {
+      await fetch('/api/applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newApp),
+      });
+    } catch (error) {
+      console.error('Error creating application:', error);
+    }
   };
 
   const handleInviteClick = (candidate: Candidate) => {
@@ -198,12 +240,22 @@ const App: React.FC = () => {
     setIsInviteModalOpen(true);
   };
 
-  const confirmInvite = (jobId: string) => {
+  const confirmInvite = async (jobId: string) => {
     if (!candidateToInvite) return;
     const exists = applications.find(app => app.jobId === jobId && app.candidateId === candidateToInvite.id);
     if (!exists) {
-      setApplications(prev => [...prev, { jobId, candidateId: candidateToInvite.id, status: 'top_talent', appliedAt: new Date().toISOString().split('T')[0] }]);
+      const newApp = { jobId, candidateId: candidateToInvite.id, status: 'top_talent', appliedAt: new Date().toISOString().split('T')[0] };
+      setApplications(prev => [...prev, newApp]);
       alert(`Convite enviado com sucesso para ${candidateToInvite.name}!`);
+      try {
+        await fetch('/api/applications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newApp),
+        });
+      } catch (error) {
+        console.error('Error creating application:', error);
+      }
     } else {
       alert(`${candidateToInvite.name} já está no processo seletivo desta vaga.`);
     }
@@ -214,8 +266,7 @@ const App: React.FC = () => {
     setJobViewMode('details');
   };
 
-  // Logic for adding candidate via Preview Modal
-  const confirmAddFromPreview = () => {
+  const confirmAddFromPreview = async () => {
       if (!previewJobContext) return;
       const { job, candidate } = previewJobContext;
 
@@ -223,8 +274,18 @@ const App: React.FC = () => {
       if (exists) {
           alert("Este candidato já está no pipeline desta vaga.");
       } else {
-          setApplications(prev => [...prev, { jobId: job.id, candidateId: candidate.id, status: 'top_talent', appliedAt: new Date().toISOString().split('T')[0] }]);
+          const newApp = { jobId: job.id, candidateId: candidate.id, status: 'top_talent', appliedAt: new Date().toISOString().split('T')[0] };
+          setApplications(prev => [...prev, newApp]);
           alert(`${candidate.name} adicionado ao pipeline da vaga ${job.title}!`);
+          try {
+            await fetch('/api/applications', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(newApp),
+            });
+          } catch (error) {
+            console.error('Error creating application:', error);
+          }
       }
       setPreviewJobContext(null);
   };
@@ -253,10 +314,31 @@ const App: React.FC = () => {
       tacticalMandate: editingJob ? jobData.tacticalMandate : undefined,
     };
 
-    if (editingJob) {
-      setJobs(prev => prev.map(j => j.id === jobId ? processedJob : j));
-    } else {
-      setJobs(prev => [processedJob, ...prev]);
+    try {
+      if (editingJob) {
+        const res = await fetch(`/api/jobs/${jobId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(processedJob),
+        });
+        const saved = await res.json();
+        setJobs(prev => prev.map(j => j.id === jobId ? saved : j));
+      } else {
+        const res = await fetch('/api/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(processedJob),
+        });
+        const saved = await res.json();
+        setJobs(prev => [saved, ...prev]);
+      }
+    } catch (error) {
+      console.error('Error saving job:', error);
+      if (editingJob) {
+        setJobs(prev => prev.map(j => j.id === jobId ? processedJob : j));
+      } else {
+        setJobs(prev => [processedJob, ...prev]);
+      }
     }
 
     setSelectedJobId(jobId);
@@ -265,6 +347,11 @@ const App: React.FC = () => {
     try {
       const mandate = await generateTacticalMandateFromGemini(processedJob);
       setJobs(prev => prev.map(j => j.id === jobId ? { ...j, tacticalMandate: mandate } : j));
+      await fetch(`/api/jobs/${jobId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...processedJob, tacticalMandate: mandate }),
+      });
     } catch (error) {
       console.error('Failed to generate tactical mandate:', error);
       setJobs(prev => prev.map(j => j.id === jobId ? { ...j, tacticalMandate: 'Erro ao gerar o resumo tático. Edite a vaga para tentar novamente.' } : j));
@@ -273,12 +360,10 @@ const App: React.FC = () => {
     }
   };
 
-  const handleSaveCandidate = (data: any) => {
-    // Determine if we regenerate AI stats (only if archetype changes or new candidate)
+  const handleSaveCandidate = async (data: any) => {
     let aiAnalysis: any = {};
     let scores: BigFiveProfile = { openness: 50, conscientiousness: 50, extraversion: 50, agreeableness: 50, stability: 50 };
     
-    // If editing and existing data is available, preserve it unless archetype changed
     if (editingCandidate && editingCandidate.archetype === data.archetype) {
        scores = editingCandidate.bigFive;
        aiAnalysis = {
@@ -289,8 +374,6 @@ const App: React.FC = () => {
            topSubTraits: editingCandidate.topSubTraits
        };
     } else {
-       // Regenerate based on archetype choice
-       // Mapping archetype string to likely scores (simplified for manual entry)
        if (data.archetype.includes("Hunter")) scores = { openness: 60, conscientiousness: 90, extraversion: 70, agreeableness: 40, stability: 90 };
        else if (data.archetype.includes("Closer")) scores = { openness: 65, conscientiousness: 85, extraversion: 90, agreeableness: 40, stability: 85 };
        else if (data.archetype.includes("Diplomata")) scores = { openness: 60, conscientiousness: 70, extraversion: 60, agreeableness: 95, stability: 75 };
@@ -306,24 +389,45 @@ const App: React.FC = () => {
       skills: typeof data.skillsInput === 'string' ? data.skillsInput.split(',').map((s:string) => s.trim()) : data.skillsInput,
       avatarUrl: editingCandidate ? editingCandidate.avatarUrl : `https://ui-avatars.com/api/?name=${encodeURIComponent(data.name)}&background=random&color=fff`,
       bigFive: scores,
-      sincerityScore: editingCandidate ? editingCandidate.sincerityScore : 100, // Manual assume sincere
+      sincerityScore: editingCandidate ? editingCandidate.sincerityScore : 100,
       ...aiAnalysis,
       challengeSubmission: editingCandidate?.challengeSubmission
     };
 
-    if (editingCandidate) {
-        setCandidates(prev => prev.map(c => c.id === candidateData.id ? candidateData : c));
+    try {
+      if (editingCandidate) {
+        const res = await fetch(`/api/candidates/${candidateData.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(candidateData),
+        });
+        const saved = await res.json();
+        setCandidates(prev => prev.map(c => c.id === candidateData.id ? saved : c));
         alert("Candidato atualizado com sucesso!");
-    } else {
-        setCandidates(prev => [candidateData, ...prev]);
+      } else {
+        const res = await fetch('/api/candidates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(candidateData),
+        });
+        const saved = await res.json();
+        setCandidates(prev => [saved, ...prev]);
         alert("Candidato adicionado com sucesso!");
+      }
+    } catch (error) {
+      console.error('Error saving candidate:', error);
+      if (editingCandidate) {
+        setCandidates(prev => prev.map(c => c.id === candidateData.id ? candidateData : c));
+      } else {
+        setCandidates(prev => [candidateData, ...prev]);
+      }
     }
     
     setIsAddCandidateModalOpen(false);
     setEditingCandidate(undefined);
   };
 
-  const handlePublicCandidateSubmit = (formData: any, scores: BigFiveProfile, challengeData: any) => {
+  const handlePublicCandidateSubmit = async (formData: any, scores: BigFiveProfile, challengeData: any) => {
     const analysis = generateAIAnalysis(scores, formData.fullName);
     const locationString = formData.locationState ? `${formData.locationCity} - ${formData.locationState}` : 'Remoto';
     const newCandidate: Candidate = {
@@ -339,19 +443,41 @@ const App: React.FC = () => {
        resumeUrl: formData.fileName,
        bio: formData.pitch,
        bigFive: scores,
-       sincerityScore: challengeData.sincerityScore || 80, // Catch passed score
+       sincerityScore: challengeData.sincerityScore || 80,
        ...analysis,
        challengeSubmission: {
            ...challengeData,
            communicationScore: analysis.communicationScore || 7.5
        }
     };
-    setCandidates(prev => [newCandidate, ...prev]);
+    try {
+      const res = await fetch('/api/candidates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newCandidate),
+      });
+      const saved = await res.json();
+      setCandidates(prev => [saved, ...prev]);
+    } catch (error) {
+      console.error('Error saving public candidate:', error);
+      setCandidates(prev => [newCandidate, ...prev]);
+    }
   };
 
   const handleProfileClick = () => { if(confirm("Perfil de Ana Recrutadora\n\nDeseja fazer logout?")) alert("Logout realizado (Simulação)"); };
   const formatDate = (dateString: string) => { const date = new Date(dateString); return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date); }
   const getDeadlineColor = (dateString: string) => { const today = new Date(); const deadline = new Date(dateString); const diffTime = deadline.getTime() - today.getTime(); const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); if (diffDays < 3) return 'bg-red-100 text-red-700 border-red-200'; if (diffDays < 7) return 'bg-orange-100 text-orange-700 border-orange-200'; return 'bg-brand-dark/5 text-brand-dark border-brand-dark/10'; };
+
+  if (isLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="w-12 h-12 bg-brand-gradient rounded-xl flex items-center justify-center font-bold text-white text-2xl mx-auto mb-4 animate-pulse">D</div>
+          <p className="text-slate-500 text-sm">Carregando DeuMatch...</p>
+        </div>
+      </div>
+    );
+  }
 
   // Render Public
   if (isPublicMode) {
