@@ -38,8 +38,11 @@ app.post('/api/generate-mandate', async (req, res) => {
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.7,
-              maxOutputTokens: 500,
+              maxOutputTokens: 1024,
               topP: 0.9,
+              thinkingConfig: {
+                thinkingBudget: 0
+              }
             }
           })
         }
