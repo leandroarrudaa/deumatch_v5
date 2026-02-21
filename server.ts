@@ -30,7 +30,7 @@ app.post('/api/generate-mandate', async (req, res) => {
       }
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=${GEMINI_API_KEY}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -38,11 +38,8 @@ app.post('/api/generate-mandate', async (req, res) => {
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.7,
-              maxOutputTokens: 1024,
+              maxOutputTokens: 2048,
               topP: 0.9,
-              thinkingConfig: {
-                thinkingBudget: 0
-              }
             }
           })
         }
