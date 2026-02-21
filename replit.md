@@ -112,6 +112,7 @@ Preferred communication style: Simple, everyday language.
 - **pg** — PostgreSQL client for Node.js
 - **Lucide React** — Icon library
 - **jsPDF** — Client-side PDF generation for candidate reports
+- **bcryptjs** — Password hashing for admin authentication
 
 ### Dev Dependencies
 - **Vite 6** — Build tool and dev server (served via Express middleware)
@@ -126,5 +127,7 @@ Preferred communication style: Simple, everyday language.
 - **Gemini 3.1 Pro API** — Called server-side to generate tactical job summaries ("Resumo Tático da Vaga") when jobs are created or edited.
 
 ## Recent Changes
+- **2026-02-21:** Added admin authentication system with login/register pages. DB tables: `admin_users`, `admin_sessions`, `invite_tokens`. First user registers freely (setup mode), subsequent admins require invite links (7-day expiry). Session-based auth with bcryptjs password hashing. Beautiful Tinder-inspired login page with dark theme, animated features showcase, brand gradients. Sidebar shows logged-in user info with logout and "Convidar Admin" button. Invite modal generates shareable registration links. Auth state persisted in localStorage.
+- **2026-02-21:** Enhanced CandidateCard with `generateBehavioralHub` function providing practical day-to-day behavioral insights (potency zones, attention points, daily behavior analysis). Added 20 sub-traits grouped grid display in Hub Comportamental tab. Added prestige badge system for Arena 85%+ candidates with crown icon and amber gradients across all card variants.
 - **2026-02-21:** Added Arena de Decisão module — a gamified scenario-based assessment with branching choices tailored to 3 role categories (SDR/Hunter, Closer/AE, Gestor/Líder). Includes 15 scenarios (5 per category) in `services/arenaScenarios.ts`, shuffled response options, XP progress bars, and tier reveals. Arena data stored in `arena_submission` JSONB column in DB. Added AI cross-reference feedback (`generateArenaFeedback` in `aiSimulation.ts`) that identifies GAPs between Big Five psychometric scores and Arena simulation performance. CandidateDossier now shows Arena results with per-scenario tier badges and dark-panel AI analysis. Onboarding flow restructured to 5 steps: Profile → Big Five → Arena → Audio Challenge → Success.
 - **2026-02-21:** Integrated PostgreSQL database for persistent storage. Created `db.ts` with full CRUD operations for jobs, candidates, and applications. Added REST API endpoints in `server.ts`. Frontend now loads data from API on mount and persists all changes (create/update job, create/update candidate, pipeline moves, invites). Database auto-seeds from mock data on first startup. Added dashboard stats endpoint.

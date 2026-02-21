@@ -11,6 +11,142 @@ app.use(express.json({ limit: '50mb' }));
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 
+// ==================== AUTH API ====================
+
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { name, email, password, inviteToken } = req.body;
+    if (!name || !email || !password) return res.status(400).json({ error: 'Nome, email e senha são obrigatórios.' });
+    if (password.length < 6) return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
+
+    const count = await db.adminCount();
+    if (count > 0 && !inviteToken) {
+      return res.status(403).json({ error: 'Cadastro apenas via link de convite.' });
+    }
+
+    if (inviteToken) {
+      const invite = await db.getInviteByToken(inviteToken);
+      if (!invite) return res.status(403).json({ error: 'Link de convite inválido ou expirado.' });
+      if (invite.email.toLowerCase() !== email.toLowerCase()) return res.status(403).json({ error: 'Este convite foi gerado para outro e-mail.' });
+    }
+
+    const existing = await db.getAdminByEmail(email);
+    if (existing) return res.status(409).json({ error: 'Este e-mail já está cadastrado.' });
+
+    const user = await db.createAdminUser(name, email, password);
+    if (inviteToken) await db.markInviteUsed(inviteToken);
+    const sessionToken = await db.createSession(user.id);
+    res.status(201).json({ user, token: sessionToken });
+  } catch (error) {
+    console.error('Error registering admin:', error);
+    res.status(500).json({ error: 'Erro ao criar conta.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) return res.status(400).json({ error: 'Email e senha são obrigatórios.' });
+
+    const user = await db.verifyAdminPassword(email, password);
+    if (!user) return res.status(401).json({ error: 'Email ou senha incorretos.' });
+
+    const sessionToken = await db.createSession(user.id);
+    res.json({ user, token: sessionToken });
+  } catch (error) {
+    console.error('Error logging in:', error);
+    res.status(500).json({ error: 'Erro ao fazer login.' });
+  }
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Não autenticado.' });
+
+    const user = await db.getSessionUser(token);
+    if (!user) return res.status(401).json({ error: 'Sessão expirada.' });
+
+    res.json(user);
+  } catch (error) {
+    console.error('Error checking session:', error);
+    res.status(500).json({ error: 'Erro ao verificar sessão.' });
+  }
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (token) await db.deleteSession(token);
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Erro ao fazer logout.' });
+  }
+});
+
+app.post('/api/auth/invite', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Não autenticado.' });
+
+    const user = await db.getSessionUser(token);
+    if (!user) return res.status(401).json({ error: 'Sessão expirada.' });
+
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ error: 'Email é obrigatório.' });
+
+    const inviteToken = await db.createInviteToken(email, user.id);
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const inviteLink = `${baseUrl}/?invite=${inviteToken}`;
+
+    res.json({ inviteLink, token: inviteToken });
+  } catch (error) {
+    console.error('Error creating invite:', error);
+    res.status(500).json({ error: 'Erro ao gerar convite.' });
+  }
+});
+
+app.get('/api/auth/invite/:token', async (req, res) => {
+  try {
+    const invite = await db.getInviteByToken(req.params.token);
+    if (!invite) return res.status(404).json({ error: 'Convite inválido ou expirado.' });
+    res.json({ email: invite.email, valid: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Erro ao verificar convite.' });
+  }
+});
+
+app.get('/api/auth/setup-status', async (_req, res) => {
+  try {
+    const count = await db.adminCount();
+    res.json({ needsSetup: count === 0 });
+  } catch (error) {
+    res.status(500).json({ error: 'Erro ao verificar status.' });
+  }
+});
+
+// ==================== AUTH MIDDLEWARE ====================
+
+const requireAuth = async (req: any, res: any, next: any) => {
+  try {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Não autenticado.' });
+    const user = await db.getSessionUser(token);
+    if (!user) return res.status(401).json({ error: 'Sessão expirada.' });
+    req.authUser = user;
+    next();
+  } catch (error) {
+    res.status(401).json({ error: 'Erro de autenticação.' });
+  }
+};
+
+// Apply auth middleware to all data endpoints
+app.use('/api/jobs', requireAuth);
+app.use('/api/candidates', requireAuth);
+app.use('/api/applications', requireAuth);
+app.use('/api/stats', requireAuth);
+app.use('/api/generate-mandate', requireAuth);
+
 // ==================== JOBS API ====================
 
 app.get('/api/jobs', async (_req, res) => {

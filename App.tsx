@@ -15,6 +15,7 @@ import { JobDetailView } from './components/JobDetailView';
 import { TalentMatchView } from './components/TalentMatchView';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { RecruiterDashboard } from './components/RecruiterDashboard'; 
+import { LoginPage } from './components/LoginPage';
 import { fetchStates, fetchCities, State } from './services/locations';
 import { 
   Users, 
@@ -34,7 +35,11 @@ import {
   ClipboardList,
   Globe,
   Instagram,
-  Target
+  Target,
+  LogOut,
+  UserPlus,
+  Copy,
+  Check
 } from 'lucide-react';
 
 type TabView = 'jobs' | 'talent-pool' | 'onboarding';
@@ -42,6 +47,15 @@ type JobViewMode = 'details' | 'pipeline' | 'matches'; // Added 'matches'
 type ViewMode = 'grid' | 'list';
 
 const App: React.FC = () => {
+  const [authUser, setAuthUser] = useState<any>(null);
+  const [authToken, setAuthToken] = useState<string | null>(localStorage.getItem('dm_token'));
+  const [authChecked, setAuthChecked] = useState(false);
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteEmail, setInviteEmailInput] = useState('');
+  const [inviteLink, setInviteLink] = useState('');
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [isInviting, setIsInviting] = useState(false);
+  
   const [isPublicMode, setIsPublicMode] = useState(false);
   const [activeTab, setActiveTab] = useState<TabView>('jobs');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -81,13 +95,77 @@ const App: React.FC = () => {
 
   const selectedJob = jobs.find(j => j.id === selectedJobId);
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlInviteToken = urlParams.get('invite');
+
+  useEffect(() => {
+    if (authToken) {
+      fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${authToken}` } })
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+        .then(user => { setAuthUser(user); setAuthChecked(true); })
+        .catch(() => { localStorage.removeItem('dm_token'); setAuthToken(null); setAuthChecked(true); });
+    } else {
+      setAuthChecked(true);
+    }
+  }, [authToken]);
+
+  const handleAuth = (user: any, token: string) => {
+    localStorage.setItem('dm_token', token);
+    setAuthToken(token);
+    setAuthUser(user);
+    if (urlInviteToken) window.history.replaceState({}, '', window.location.pathname);
+  };
+
+  const handleLogout = async () => {
+    if (!confirm('Deseja realmente sair?')) return;
+    if (authToken) {
+      await fetch('/api/auth/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${authToken}` } }).catch(() => {});
+    }
+    localStorage.removeItem('dm_token');
+    setAuthToken(null);
+    setAuthUser(null);
+  };
+
+  const handleInviteAdmin = async () => {
+    if (!inviteEmail || !authToken) return;
+    setIsInviting(true);
+    try {
+      const res = await fetch('/api/auth/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+        body: JSON.stringify({ email: inviteEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setInviteLink(data.inviteLink);
+    } catch (err: any) {
+      alert(err.message || 'Erro ao gerar convite.');
+    } finally {
+      setIsInviting(false);
+    }
+  };
+
+  const copyInviteLink = () => {
+    navigator.clipboard.writeText(inviteLink);
+    setInviteCopied(true);
+    setTimeout(() => setInviteCopied(false), 2000);
+  };
+
+  const authHeaders = useMemo(() => {
+    const h: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authToken) h['Authorization'] = `Bearer ${authToken}`;
+    return h;
+  }, [authToken]);
+
   const loadData = useCallback(async () => {
     try {
+      const headers = authToken ? { 'Authorization': `Bearer ${authToken}` } : {};
       const [jobsRes, candidatesRes, appsRes] = await Promise.all([
-        fetch('/api/jobs'),
-        fetch('/api/candidates'),
-        fetch('/api/applications'),
+        fetch('/api/jobs', { headers }),
+        fetch('/api/candidates', { headers }),
+        fetch('/api/applications', { headers }),
       ]);
+      if (!jobsRes.ok || !candidatesRes.ok || !appsRes.ok) throw new Error('Auth failed');
       const [jobsData, candidatesData, appsData] = await Promise.all([
         jobsRes.json(),
         candidatesRes.json(),
@@ -101,12 +179,11 @@ const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authToken]);
 
-  // Load data from API on mount
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (authToken) loadData();
+  }, [authToken, loadData]);
 
   // Load States on mount
   useEffect(() => {
@@ -207,7 +284,7 @@ const App: React.FC = () => {
     try {
       await fetch(`/api/applications/${selectedJobId}/${candidateId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({ status: newStatus }),
       });
     } catch (error) {
@@ -227,7 +304,7 @@ const App: React.FC = () => {
     try {
       await fetch('/api/applications', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify(newApp),
       });
     } catch (error) {
@@ -250,7 +327,7 @@ const App: React.FC = () => {
       try {
         await fetch('/api/applications', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(newApp),
         });
       } catch (error) {
@@ -280,7 +357,7 @@ const App: React.FC = () => {
           try {
             await fetch('/api/applications', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: authHeaders,
               body: JSON.stringify(newApp),
             });
           } catch (error) {
@@ -318,7 +395,7 @@ const App: React.FC = () => {
       if (editingJob) {
         const res = await fetch(`/api/jobs/${jobId}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(processedJob),
         });
         const saved = await res.json();
@@ -326,7 +403,7 @@ const App: React.FC = () => {
       } else {
         const res = await fetch('/api/jobs', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(processedJob),
         });
         const saved = await res.json();
@@ -345,11 +422,11 @@ const App: React.FC = () => {
     setJobViewMode('details');
 
     try {
-      const mandate = await generateTacticalMandateFromGemini(processedJob);
+      const mandate = await generateTacticalMandateFromGemini(processedJob, authToken || undefined);
       setJobs(prev => prev.map(j => j.id === jobId ? { ...j, tacticalMandate: mandate } : j));
       await fetch(`/api/jobs/${jobId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({ ...processedJob, tacticalMandate: mandate }),
       });
     } catch (error) {
@@ -398,7 +475,7 @@ const App: React.FC = () => {
       if (editingCandidate) {
         const res = await fetch(`/api/candidates/${candidateData.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(candidateData),
         });
         const saved = await res.json();
@@ -407,7 +484,7 @@ const App: React.FC = () => {
       } else {
         const res = await fetch('/api/candidates', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(candidateData),
         });
         const saved = await res.json();
@@ -454,7 +531,7 @@ const App: React.FC = () => {
     try {
       const res = await fetch('/api/candidates', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify(newCandidate),
       });
       const saved = await res.json();
@@ -465,11 +542,26 @@ const App: React.FC = () => {
     }
   };
 
-  const handleProfileClick = () => { if(confirm("Perfil de Ana Recrutadora\n\nDeseja fazer logout?")) alert("Logout realizado (Simulação)"); };
+  const handleProfileClick = () => { handleLogout(); };
   const formatDate = (dateString: string) => { const date = new Date(dateString); return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date); }
   const getDeadlineColor = (dateString: string) => { const today = new Date(); const deadline = new Date(dateString); const diffTime = deadline.getTime() - today.getTime(); const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); if (diffDays < 3) return 'bg-red-100 text-red-700 border-red-200'; if (diffDays < 7) return 'bg-orange-100 text-orange-700 border-orange-200'; return 'bg-brand-dark/5 text-brand-dark border-brand-dark/10'; };
 
-  if (isLoading) {
+  if (!authChecked) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-slate-950">
+        <div className="text-center">
+          <div className="w-14 h-14 bg-gradient-to-br from-[#FF7F47] to-[#FF0072] rounded-2xl flex items-center justify-center font-bold text-white text-2xl mx-auto mb-4 animate-pulse shadow-lg shadow-orange-500/20">D</div>
+          <p className="text-white/40 text-sm font-medium">Carregando DeuMatch...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser && !isPublicMode) {
+    return <LoginPage onAuth={handleAuth} inviteToken={urlInviteToken} />;
+  }
+
+  if (isLoading && authUser) {
     return (
       <div className="h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center">
@@ -519,11 +611,19 @@ const App: React.FC = () => {
             <ClipboardList size={22} className={activeTab === 'onboarding' ? 'text-white' : 'group-hover:text-white'} /> <span className="hidden lg:block">Gestão de Talentos</span>
           </button>
         </nav>
-        <div className="p-4 border-t border-white/10">
-          <button onClick={handleProfileClick} className="w-full flex items-center gap-3 p-2 rounded-xl bg-white/10 border border-white/5 backdrop-blur-sm hover:bg-white/20 transition-colors text-left">
-            <img src="https://ui-avatars.com/api/?name=Ana+R&background=fff&color=FF7F47" className="w-8 h-8 rounded-lg ring-2 ring-white/20" alt="User" />
-            <div className="hidden lg:block overflow-hidden"><p className="text-sm font-bold text-white truncate">Ana Recrutadora</p><div className="flex items-center justify-between"><p className="text-xs text-white/70 truncate">Head of Talent</p><Settings size={12} className="text-white/70" /></div></div>
+        <div className="p-4 border-t border-white/10 space-y-2">
+          <button onClick={() => { setInviteModalOpen(true); setInviteLink(''); setInviteEmailInput(''); }} className="w-full hidden lg:flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white/50 hover:text-white hover:bg-white/10 border border-white/5 transition-all">
+            <UserPlus size={14} /> Convidar Admin
           </button>
+          <div className="flex items-center gap-2">
+            <button onClick={handleProfileClick} className="flex-1 flex items-center gap-3 p-2 rounded-xl bg-white/10 border border-white/5 backdrop-blur-sm hover:bg-white/20 transition-colors text-left">
+              <img src={authUser?.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(authUser?.name || 'A')}&background=fff&color=FF7F47`} className="w-8 h-8 rounded-lg ring-2 ring-white/20" alt="User" />
+              <div className="hidden lg:block overflow-hidden"><p className="text-sm font-bold text-white truncate">{authUser?.name || 'Admin'}</p><p className="text-xs text-white/50 truncate">{authUser?.email || ''}</p></div>
+            </button>
+            <button onClick={handleLogout} className="hidden lg:flex p-2 rounded-lg text-white/30 hover:text-white hover:bg-white/10 transition-colors" title="Sair">
+              <LogOut size={16} />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -691,6 +791,38 @@ const App: React.FC = () => {
             ))}
           </div>
           <button onClick={() => setIsInviteModalOpen(false)} className="px-4 py-2 border rounded-lg text-sm font-bold">Cancelar</button>
+        </div>
+      </Modal>
+
+      {/* Invite Admin Modal */}
+      <Modal isOpen={inviteModalOpen} onClose={() => setInviteModalOpen(false)} title="Convidar Administrador" size="sm">
+        <div className="space-y-4">
+          {!inviteLink ? (
+            <>
+              <p className="text-sm text-slate-500">Gere um link de convite para que outra pessoa possa se cadastrar como administrador na plataforma.</p>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">E-mail do convidado</label>
+                <input type="email" value={inviteEmail} onChange={e => setInviteEmailInput(e.target.value)} placeholder="admin@empresa.com" className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary" />
+              </div>
+              <button onClick={handleInviteAdmin} disabled={!inviteEmail || isInviting} className="w-full bg-brand-gradient text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50 hover:shadow-lg hover:shadow-brand-primary/20 transition-all">
+                {isInviting ? 'Gerando...' : <><UserPlus size={16} /> Gerar Link de Convite</>}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                <p className="text-sm font-bold text-emerald-700 mb-2">Link gerado com sucesso!</p>
+                <p className="text-xs text-emerald-600 mb-3">Envie este link para <strong>{inviteEmail}</strong>. O convite expira em 7 dias.</p>
+                <div className="flex items-center gap-2">
+                  <input type="text" readOnly value={inviteLink} className="flex-1 bg-white border border-emerald-200 rounded-lg px-3 py-2 text-xs text-slate-600 font-mono" />
+                  <button onClick={copyInviteLink} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${inviteCopied ? 'bg-emerald-500 text-white' : 'bg-white border border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
+                    {inviteCopied ? <><Check size={14} /> Copiado</> : <><Copy size={14} /> Copiar</>}
+                  </button>
+                </div>
+              </div>
+              <button onClick={() => setInviteModalOpen(false)} className="w-full py-2.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors">Fechar</button>
+            </>
+          )}
         </div>
       </Modal>
     </div>

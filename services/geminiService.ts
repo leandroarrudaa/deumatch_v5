@@ -1,10 +1,12 @@
 import { Job } from '../types';
 
-export const generateTacticalMandateFromGemini = async (job: Partial<Job>): Promise<string> => {
+export const generateTacticalMandateFromGemini = async (job: Partial<Job>, authToken?: string): Promise<string> => {
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
     const response = await fetch('/api/generate-mandate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ jobData: job })
     });
 

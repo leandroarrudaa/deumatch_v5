@@ -1,4 +1,6 @@
 import pg from 'pg';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
@@ -217,6 +219,106 @@ export async function seedDatabase() {
     await createApplication(app);
   }
   console.log(`Seeded ${initialApps.length} applications.`);
+}
+
+// ==================== AUTH ====================
+
+export async function createAdminUser(name: string, email: string, password: string) {
+  const id = 'adm_' + Date.now();
+  const passwordHash = await bcrypt.hash(password, 12);
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=FF7F47&color=fff&bold=true`;
+  const result = await pool.query(
+    `INSERT INTO admin_users (id, name, email, password_hash, avatar_url) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [id, name, email.toLowerCase(), passwordHash, avatarUrl]
+  );
+  return rowToAdminUser(result.rows[0]);
+}
+
+export async function getAdminByEmail(email: string) {
+  const result = await pool.query('SELECT * FROM admin_users WHERE email = $1', [email.toLowerCase()]);
+  return result.rows[0] || null;
+}
+
+export async function getAdminById(id: string) {
+  const result = await pool.query('SELECT * FROM admin_users WHERE id = $1', [id]);
+  return result.rows[0] ? rowToAdminUser(result.rows[0]) : null;
+}
+
+export async function verifyAdminPassword(email: string, password: string): Promise<any | null> {
+  const row = await getAdminByEmail(email);
+  if (!row) return null;
+  const valid = await bcrypt.compare(password, row.password_hash);
+  if (!valid) return null;
+  await pool.query('UPDATE admin_users SET last_login = NOW() WHERE id = $1', [row.id]);
+  return rowToAdminUser(row);
+}
+
+export async function createSession(userId: string): Promise<string> {
+  const id = 'sess_' + Date.now();
+  const token = crypto.randomBytes(48).toString('hex');
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await pool.query(
+    `INSERT INTO admin_sessions (id, user_id, token, expires_at) VALUES ($1, $2, $3, $4)`,
+    [id, userId, token, expiresAt]
+  );
+  return token;
+}
+
+export async function getSessionUser(token: string) {
+  const result = await pool.query(
+    `SELECT au.* FROM admin_sessions s JOIN admin_users au ON s.user_id = au.id WHERE s.token = $1 AND s.expires_at > NOW()`,
+    [token]
+  );
+  return result.rows[0] ? rowToAdminUser(result.rows[0]) : null;
+}
+
+export async function deleteSession(token: string) {
+  await pool.query('DELETE FROM admin_sessions WHERE token = $1', [token]);
+}
+
+export async function createInviteToken(email: string, invitedBy: string): Promise<string> {
+  const id = 'inv_' + Date.now();
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await pool.query(
+    `INSERT INTO invite_tokens (id, email, token, invited_by, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+    [id, email.toLowerCase(), token, invitedBy, expiresAt]
+  );
+  return token;
+}
+
+export async function getInviteByToken(token: string) {
+  const result = await pool.query(
+    `SELECT * FROM invite_tokens WHERE token = $1 AND used = FALSE AND expires_at > NOW()`,
+    [token]
+  );
+  return result.rows[0] || null;
+}
+
+export async function markInviteUsed(token: string) {
+  await pool.query('UPDATE invite_tokens SET used = TRUE WHERE token = $1', [token]);
+}
+
+export async function adminCount(): Promise<number> {
+  const result = await pool.query('SELECT COUNT(*) as count FROM admin_users');
+  return parseInt(result.rows[0].count);
+}
+
+export async function getAllAdmins() {
+  const result = await pool.query('SELECT * FROM admin_users ORDER BY created_at DESC');
+  return result.rows.map(rowToAdminUser);
+}
+
+function rowToAdminUser(row: any) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    avatarUrl: row.avatar_url,
+    role: row.role,
+    createdAt: row.created_at,
+    lastLogin: row.last_login,
+  };
 }
 
 // ==================== ROW MAPPERS ====================
