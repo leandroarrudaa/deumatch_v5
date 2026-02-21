@@ -258,38 +258,85 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
     }, 1000);
   };
 
+  const streamRef = useRef<MediaStream | null>(null);
+
   const startRecording = async () => {
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        streamRef.current = stream;
         
         setChallengePhase('recording');
         audioChunksRef.current = [];
         setTimeLeft(90);
 
-        mediaRecorderRef.current = new MediaRecorder(stream);
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
+          ? 'audio/webm;codecs=opus' 
+          : MediaRecorder.isTypeSupported('audio/webm') 
+            ? 'audio/webm' 
+            : 'audio/mp4';
+
+        const recorder = new MediaRecorder(stream, { mimeType });
+        mediaRecorderRef.current = recorder;
         
-        mediaRecorderRef.current.ondataavailable = (event) => {
-            if (event.data.size > 0) {
+        recorder.ondataavailable = (event) => {
+            if (event.data && event.data.size > 0) {
                 audioChunksRef.current.push(event.data);
             }
         };
 
-        mediaRecorderRef.current.onstop = () => {
-            const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-            setAudioBlob(blob);
+        recorder.onstop = () => {
             setIsRecording(false);
             if (timerRef.current) clearInterval(timerRef.current);
-            stream.getTracks().forEach(track => track.stop());
+            
+            if (streamRef.current) {
+              streamRef.current.getTracks().forEach(track => track.stop());
+              streamRef.current = null;
+            }
+
+            const chunks = audioChunksRef.current;
+            if (chunks.length === 0) {
+              console.error('No audio data collected');
+              alert('Não foi possível capturar o áudio. Tente novamente.');
+              setChallengePhase('reading');
+              setReadingCountdown(0);
+              return;
+            }
+
+            const blob = new Blob(chunks, { type: mimeType });
+            setAudioBlob(blob);
 
             const reader = new FileReader();
             reader.onloadend = () => {
-              setAudioDataUrl(reader.result as string);
-              setChallengePhase('review');
+              const result = reader.result as string;
+              if (result && result.length > 50) {
+                setAudioDataUrl(result);
+                setChallengePhase('review');
+              } else {
+                console.error('Base64 conversion produced empty result');
+                alert('Erro ao processar o áudio. Tente gravar novamente.');
+                setChallengePhase('reading');
+                setReadingCountdown(0);
+              }
+            };
+            reader.onerror = () => {
+              console.error('FileReader error:', reader.error);
+              alert('Erro ao processar o áudio. Tente gravar novamente.');
+              setChallengePhase('reading');
+              setReadingCountdown(0);
             };
             reader.readAsDataURL(blob);
         };
 
-        mediaRecorderRef.current.start();
+        recorder.onerror = (event: any) => {
+            console.error('MediaRecorder error:', event.error);
+            setIsRecording(false);
+            if (timerRef.current) clearInterval(timerRef.current);
+            alert('Erro na gravação. Tente novamente.');
+            setChallengePhase('reading');
+            setReadingCountdown(0);
+        };
+
+        recorder.start(1000);
         setIsRecording(true);
 
         timerRef.current = setInterval(() => {
@@ -321,7 +368,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onCandidateSubmi
     setConfidenceScore(0);
     setSelfEvaluation(0);
     setStrategyNotes('');
-    startRecording();
+    setChallengePhase('reading');
+    setReadingCountdown(0);
   };
 
   const finishAll = () => {
