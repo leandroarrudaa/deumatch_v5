@@ -148,7 +148,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({ authUser, auth
                   <Star size={20} className="text-amber-400" />
                 </div>
                 <p className="text-xs text-white/40">Arena</p>
-                <p className="text-sm font-bold text-white">{candidate.arenaSubmission.totalXP} XP</p>
+                <p className="text-sm font-bold text-white">{candidate.arenaSubmission.totalScore} XP</p>
               </div>
             )}
           </div>
@@ -308,10 +308,10 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({ authUser, auth
                   <h4 className="text-sm font-black text-slate-800 mb-3 flex items-center gap-2"><Target size={16} className="text-amber-500" /> Arena de Decisão</h4>
                   <div className="flex items-center gap-4">
                     <div className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-500">
-                      {candidate.arenaSubmission.totalXP || 0} XP
+                      {candidate.arenaSubmission.totalScore || 0} XP
                     </div>
                     <div className="text-sm text-slate-500">
-                      Tier: <span className="font-bold text-slate-700">{candidate.arenaSubmission.finalTier || 'N/A'}</span>
+                      de {candidate.arenaSubmission.maxScore || 15} possíveis
                     </div>
                   </div>
                 </div>
@@ -337,7 +337,7 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({ authUser, auth
                       <>
                         <div className="w-px h-10 bg-slate-100"></div>
                         <div className="text-center">
-                          <p className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-500">{candidate.arenaSubmission.totalXP} XP</p>
+                          <p className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-500">{candidate.arenaSubmission.totalScore} XP</p>
                           <p className="text-xs text-slate-400 mt-1">Arena</p>
                         </div>
                       </>

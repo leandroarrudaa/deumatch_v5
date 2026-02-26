@@ -116,6 +116,7 @@ const App: React.FC = () => {
     localStorage.setItem('dm_token', token);
     setAuthToken(token);
     setAuthUser(user);
+    setAuthChecked(true);
     if (urlInviteToken) window.history.replaceState({}, '', window.location.pathname);
   };
 
@@ -185,8 +186,9 @@ const App: React.FC = () => {
   }, [authToken]);
 
   useEffect(() => {
-    if (authToken) loadData();
-  }, [authToken, loadData]);
+    if (authToken && authUser && authUser.userRole === 'admin') loadData();
+    else if (authToken && authUser && authUser.userRole !== 'admin') setIsLoading(false);
+  }, [authToken, authUser, loadData]);
 
   // Load States on mount
   useEffect(() => {
