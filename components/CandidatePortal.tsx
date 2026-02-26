@@ -17,6 +17,9 @@ import {
   CheckCircle2,
   PlayCircle,
   ChevronRight,
+  Crown,
+  Shield,
+  Star,
 } from 'lucide-react';
 
 interface CandidatePortalProps {
@@ -30,6 +33,8 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({ authUser, auth
   const [isLoading, setIsLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<'profile' | 'assessment'>('profile');
   const [isDoingAssessment, setIsDoingAssessment] = useState(false);
+  const [showEliteScreen, setShowEliteScreen] = useState(false);
+  const [autoTriggered, setAutoTriggered] = useState(false);
 
   const authHeaders = useMemo(() => {
     const h: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -55,6 +60,16 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({ authUser, auth
   }, [authUser.linkedCandidateId, authToken]);
 
   useEffect(() => { loadCandidate(); }, [loadCandidate]);
+
+  useEffect(() => {
+    if (!isLoading && candidate && !autoTriggered) {
+      const hasCompleted = candidate.archetype && candidate.personalitySummary;
+      if (!hasCompleted) {
+        setIsDoingAssessment(true);
+        setAutoTriggered(true);
+      }
+    }
+  }, [isLoading, candidate, autoTriggered]);
 
   const hasCompletedAssessment = candidate && candidate.archetype && candidate.personalitySummary;
 
@@ -90,8 +105,71 @@ export const CandidatePortal: React.FC<CandidatePortalProps> = ({ authUser, auth
     } catch (error) {
       console.error('Error updating candidate:', error);
     }
-    setIsDoingAssessment(false);
+    setShowEliteScreen(true);
   };
+
+  if (showEliteScreen) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 overflow-hidden">
+        <div className="text-center animate-in zoom-in-95 duration-700 max-w-lg mx-auto px-6 relative">
+          <div className="absolute inset-0 -z-10">
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-gradient-to-r from-[#FF7F47]/10 to-[#FF0072]/10 rounded-full blur-3xl" />
+          </div>
+
+          <div className="w-28 h-28 rounded-3xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-amber-500/30">
+            <Crown size={56} className="text-white" />
+          </div>
+
+          <h1 className="text-4xl font-black text-white mb-3">VOCÊ ESTÁ NO</h1>
+          <h1 className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 mb-6">RANKING DE ELITE!</h1>
+
+          <div className="h-1 w-24 bg-gradient-to-r from-amber-400 to-yellow-500 rounded-full mx-auto mb-6" />
+
+          <p className="text-lg text-white/50 leading-relaxed mb-4">
+            Seu perfil agora é visível para as <span className="text-white font-bold">maiores empresas do Brasil</span>.
+          </p>
+          <p className="text-sm text-white/30 leading-relaxed mb-10">
+            Nossa IA já está analisando seu perfil comportamental para encontrar matches perfeitos com vagas de alto nível.
+          </p>
+
+          <div className="flex items-center justify-center gap-6 mb-10">
+            {candidate?.archetype && (
+              <div className="text-center">
+                <div className="w-12 h-12 rounded-xl bg-violet-500/20 flex items-center justify-center mx-auto mb-2">
+                  <Shield size={20} className="text-violet-400" />
+                </div>
+                <p className="text-xs text-white/40">Arquétipo</p>
+                <p className="text-sm font-bold text-white">{candidate.archetype}</p>
+              </div>
+            )}
+            {candidate?.arenaSubmission && (
+              <div className="text-center">
+                <div className="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center mx-auto mb-2">
+                  <Star size={20} className="text-amber-400" />
+                </div>
+                <p className="text-xs text-white/40">Arena</p>
+                <p className="text-sm font-bold text-white">{candidate.arenaSubmission.totalXP} XP</p>
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white/5 border border-white/10 rounded-2xl p-5 mb-8">
+            <div className="flex items-center gap-2 justify-center text-white/40 text-sm">
+              <CheckCircle2 size={16} className="text-emerald-400" />
+              <span>Dados salvos com segurança no Banco de Talentos</span>
+            </div>
+          </div>
+
+          <button
+            onClick={() => { setShowEliteScreen(false); setIsDoingAssessment(false); }}
+            className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-[#FF7F47] to-[#FF0072] text-white rounded-xl font-bold shadow-lg shadow-orange-500/20 hover:shadow-xl hover:shadow-orange-500/30 transition-all active:scale-[0.98]"
+          >
+            Acessar Meu Perfil <ChevronRight size={20} />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

@@ -1,0 +1,40 @@
+ROLE: Atue como Lead Product Manager e Engenheiro de Automação de UX.
+OBJETIVO: Implementar o sistema de redirecionamento automático e onboarding guiado para as duas classes de usuários (Candidato e Empresa) imediatamente após o cadastro inicial.
+
+1. FLUXO DO CANDIDATO (JORNADA DO GUERREIRO)
+
+Redirecionamento Automático: Assim que o candidato clicar em "Finalizar Cadastro", o sistema deve redirecioná-lo para /missao-inicial.
+
+Missão 1: O Raio-X (Big Five): Inicie o teste psicométrico de 20 sub-traços. Use uma barra de progresso no topo com o degradê da marca (#FF7F47 para #FF0072).
+
+Missão 2: Arena de Decisão: Após o Big Five, abra automaticamente a simulação de vendas (Decision Tree) baseada no cargo escolhido.
+
+Tela de Sucesso: Ao terminar, exiba um card central: "VOCÊ ESTÁ NO RANKING DE ELITE!". Informe que seu perfil agora é visível para as maiores empresas do Brasil.
+
+2. FLUXO DA EMPRESA (CONFIGURAÇÃO DO QG)
+
+Redirecionamento Automático: Redirecione a empresa para /onboarding/setup-perfil.
+
+Onboarding Guiado (Step-by-Step):
+
+Etapa 1 (Dados Oficiais): Solicite CNPJ, Nome Fantasia e Bio da Empresa. Use ícones Lucide e campos com brilho neon ao focar.
+
+Etapa 2 (Tutorial Interativo): Use um componente de "Tooltip" (balão de ajuda) que aponte para os botões principais: "Aqui você posta sua primeira vaga" e "Aqui você acessa o Banco de Talentos de Elite".
+
+Notificação de Boas-Vindas: Exiba um banner: "QG ATIVADO. Vamos encontrar seu próximo Top Performer".
+
+3. COMUNICAÇÃO E FEEDBACK VISUAL
+
+Confirmação de Base: Ao final de ambos os fluxos, dispare um componente de "Toast" ou modal de sucesso confirmando que os dados foram salvos com segurança no Banco de Talentos.
+
+Estética Gamer: Utilize efeitos de transição suaves (fade-in) entre as etapas. Mantenha os cards brancos elevados com sombras (soft-shadow) sobre o fundo cinza claro para manter o padrão premium.
+
+Hierarquia de Cores: CTAs sempre no degradê #FF7F47 para #FF0072. Textos de apoio em Grafite #404040.
+
+O que essa automação garante para você, Tati:
+
+Zero Abandono: O candidato não fica perdido. Se ele se cadastrou, ele cai direto no teste, o que garante que seu Banco de Talentos esteja sempre com dados completos.
+
+Dados Qualificados: A empresa é forçada a preencher o perfil antes de sair postando vagas, o que aumenta a seriedade da plataforma.
+
+Efeito Uau: O onboarding guiado com cara de tutorial de game faz com que o usuário se sinta em uma plataforma de tecnologia de ponta, não em um formulário chato de RH.

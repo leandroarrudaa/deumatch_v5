@@ -17,6 +17,7 @@ import { OnboardingFlow } from './components/OnboardingFlow';
 import { RecruiterDashboard } from './components/RecruiterDashboard'; 
 import { LoginPage } from './components/LoginPage';
 import { CompanyDashboard } from './components/CompanyDashboard';
+import { CompanyOnboarding } from './components/CompanyOnboarding';
 import { CandidatePortal } from './components/CandidatePortal';
 import { fetchStates, fetchCities, State } from './services/locations';
 import { 
@@ -564,6 +565,15 @@ const App: React.FC = () => {
   }
 
   if (authUser && authUser.userRole === 'company') {
+    if (!authUser.onboardingCompleted) {
+      return (
+        <CompanyOnboarding
+          authUser={authUser}
+          authToken={authToken!}
+          onComplete={(updatedUser) => setAuthUser(updatedUser)}
+        />
+      );
+    }
     return <CompanyDashboard authUser={authUser} authToken={authToken!} onLogout={handleLogout} />;
   }
 

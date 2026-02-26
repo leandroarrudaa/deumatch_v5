@@ -350,6 +350,38 @@ export async function getAllAdmins() {
   return result.rows.map(rowToUser);
 }
 
+export async function updateUserProfile(userId: string, fields: Record<string, any>) {
+  const allowedCols: Record<string, string> = {
+    companyBio: 'company_bio',
+    companyLogo: 'company_logo',
+    productDescription: 'product_description',
+    icpDescription: 'icp_description',
+    sectorChallenges: 'sector_challenges',
+    onboardingCompleted: 'onboarding_completed',
+    tradeName: 'trade_name',
+    cnpj: 'cnpj',
+    companyName: 'company_name',
+    segment: 'segment',
+  };
+  const sets: string[] = [];
+  const vals: any[] = [];
+  let idx = 1;
+  for (const [key, val] of Object.entries(fields)) {
+    const col = allowedCols[key];
+    if (!col) continue;
+    sets.push(`${col} = $${idx}`);
+    vals.push(val);
+    idx++;
+  }
+  if (sets.length === 0) return null;
+  vals.push(userId);
+  const result = await pool.query(
+    `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING *`,
+    vals
+  );
+  return result.rows[0] ? rowToUser(result.rows[0]) : null;
+}
+
 function rowToUser(row: any) {
   return {
     id: row.id,
@@ -364,6 +396,13 @@ function rowToUser(row: any) {
     whatsapp: row.whatsapp,
     targetRole: row.target_role,
     linkedCandidateId: row.linked_candidate_id,
+    companyBio: row.company_bio,
+    companyLogo: row.company_logo,
+    productDescription: row.product_description,
+    icpDescription: row.icp_description,
+    sectorChallenges: row.sector_challenges,
+    onboardingCompleted: row.onboarding_completed || false,
+    tradeName: row.trade_name,
     createdAt: row.created_at,
     lastLogin: row.last_login,
   };

@@ -329,6 +329,28 @@ app.delete('/api/applications/:jobId/:candidateId', requireRole('admin'), async 
   }
 });
 
+// ==================== USER PROFILE API ====================
+
+app.put('/api/auth/profile', requireAuth, async (req: any, res) => {
+  try {
+    const role = req.authUser.userRole;
+    const companyFields = ['companyBio', 'companyLogo', 'productDescription', 'icpDescription', 'sectorChallenges', 'onboardingCompleted', 'tradeName', 'cnpj', 'companyName', 'segment'];
+    const filtered: Record<string, any> = {};
+    for (const [key, val] of Object.entries(req.body)) {
+      if (role === 'company' && companyFields.includes(key)) {
+        filtered[key] = val;
+      }
+    }
+    if (Object.keys(filtered).length === 0) return res.status(400).json({ error: 'Nenhum campo válido para atualizar.' });
+    const updated = await db.updateUserProfile(req.authUser.id, filtered);
+    if (!updated) return res.status(400).json({ error: 'Erro ao atualizar.' });
+    res.json(updated);
+  } catch (error) {
+    console.error('Error updating user profile:', error);
+    res.status(500).json({ error: 'Erro ao atualizar perfil.' });
+  }
+});
+
 // ==================== STATS API ====================
 
 app.get('/api/stats', async (_req, res) => {
