@@ -1,0 +1,54 @@
+ROLE: Atue como Senior Backend Architect e Lead Security Engineer.
+OBJETIVO: Implementar um sistema de autenticação e autorização em 3 níveis para a plataforma Deu Match, garantindo segurança, separação de dados e uma interface de login unificada com estética Gamer Premium.
+
+1. ARQUITETURA DO BANCO DE DATOS (CLASSES DE USUÁRIO)
+
+Configure o banco de dados (Supabase/Firebase/Custom) para diferenciar três tipos de perfis através de uma coluna user_role:
+
+ADMIN (Eu): Acesso total ao dashboard de gestão. Pode gerenciar empresas, visualizar métricas globais, editar bancos de talentos e configurar parâmetros da IA.
+
+COMPANY (Cliente Final): Acesso ao painel de criação de vagas, visualização de pipelines, extração de dossiês em PDF e movimentação de candidatos.
+
+CANDIDATE (Vendedor): Acesso à área de perfil, upload de currículo, realização do teste Big Five (20 sub-traços) e participação na "Arena de Decisão".
+
+2. INTERFACE DE LOGIN & CADASTRO (GAMER UI)
+
+Design: Página de login única com fundo em degradê suave da marca (#FF7F47 para #FF0072).
+
+Componente: Card central branco elevado com bordas arredondadas de 24px e sombra profunda.
+
+Cadastro Dinâmico: Para quem não tem conta, o botão "Criar Conta" deve abrir uma seleção: "Sou Vendedor" ou "Sou Empresa".
+
+Formulário Empresa: CNPJ, Nome do Responsável, E-mail Corporativo e Segmento.
+
+Formulário Candidato: CPF, Nome Completo, WhatsApp e Cargo Pretendido (SDR, Closer, Gestor).
+
+3. SEGURANÇA E REDIRECIONAMENTO
+
+Auth: Implemente autenticação via e-mail/senha com criptografia forte e suporte para Social Login (Google/LinkedIn).
+
+Logística de Acesso: Após o login, o sistema deve verificar a user_role e redirecionar automaticamente:
+
+Admin ➔ /admin/dashboard
+
+Company ➔ /app/vagas
+
+Candidate ➔ /profile/assessment
+
+Proteção de Rotas: Bloqueie qualquer tentativa de um Candidato acessar rotas de Empresa ou Admin através de Middleware de segurança.
+
+4. ESTÉTICA E USABILIDADE
+
+Use ícones Lucide para os campos de input (User, Lock, Mail).
+
+Mantenha a área de segurança (padding: 40px) para evitar que os formulários fiquem apertados.
+
+Adicione micro-interações: quando o usuário digita corretamente, o campo ganha uma borda neon na cor da marca.
+
+O que essa estrutura entrega para você:
+
+Segurança Total: Seus dados e os dados das empresas clientes ficam isolados. Um candidato jamais verá o dossiê de outro ou as informações confidenciais da empresa.
+
+Escalabilidade: Você pode ter 10 ou 10.000 empresas; o sistema de classes garante que o fluxo de trabalho seja organizado.
+
+Profissionalismo: O cliente final (empresa) sente que está entrando em um software corporativo de alto nível, enquanto o candidato sente que está entrando em uma plataforma de carreira moderna.

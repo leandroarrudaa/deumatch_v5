@@ -223,34 +223,70 @@ export async function seedDatabase() {
 
 // ==================== AUTH ====================
 
-export async function createAdminUser(name: string, email: string, password: string) {
-  const id = 'adm_' + Date.now();
-  const passwordHash = await bcrypt.hash(password, 12);
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=FF7F47&color=fff&bold=true`;
-  const result = await pool.query(
-    `INSERT INTO admin_users (id, name, email, password_hash, avatar_url) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [id, name, email.toLowerCase(), passwordHash, avatarUrl]
-  );
-  return rowToAdminUser(result.rows[0]);
+interface CreateUserOptions {
+  name: string;
+  email: string;
+  password: string;
+  userRole: 'admin' | 'company' | 'candidate';
+  cnpj?: string;
+  companyName?: string;
+  segment?: string;
+  cpf?: string;
+  whatsapp?: string;
+  targetRole?: string;
 }
 
-export async function getAdminByEmail(email: string) {
-  const result = await pool.query('SELECT * FROM admin_users WHERE email = $1', [email.toLowerCase()]);
+export async function createUser(opts: CreateUserOptions) {
+  const prefix = opts.userRole === 'admin' ? 'adm' : opts.userRole === 'company' ? 'emp' : 'usr';
+  const id = `${prefix}_${Date.now()}`;
+  const passwordHash = await bcrypt.hash(opts.password, 12);
+  const bgColor = opts.userRole === 'admin' ? 'FF7F47' : opts.userRole === 'company' ? '4F46E5' : '10B981';
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(opts.name)}&background=${bgColor}&color=fff&bold=true`;
+  const result = await pool.query(
+    `INSERT INTO users (id, name, email, password_hash, avatar_url, user_role, cnpj, company_name, segment, cpf, whatsapp, target_role)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+    [id, opts.name, opts.email.toLowerCase(), passwordHash, avatarUrl, opts.userRole,
+     opts.cnpj || null, opts.companyName || null, opts.segment || null,
+     opts.cpf || null, opts.whatsapp || null, opts.targetRole || null]
+  );
+  return rowToUser(result.rows[0]);
+}
+
+export async function createCandidateFromAuth(opts: CreateUserOptions) {
+  const user = await createUser(opts);
+  const candidateId = `c${Date.now()}`;
+  const candidate = await createCandidate({
+    id: candidateId,
+    name: opts.name,
+    role: opts.targetRole || 'SDR',
+    seniority: 'Júnior',
+    location: '',
+    skills: [],
+    phone: opts.whatsapp || '',
+    bigFive: { openness: 50, conscientiousness: 50, extraversion: 50, agreeableness: 50, stability: 50 },
+    avatarUrl: user.avatarUrl,
+  });
+  await pool.query('UPDATE users SET linked_candidate_id = $1 WHERE id = $2', [candidateId, user.id]);
+  return { ...user, linkedCandidateId: candidateId };
+}
+
+export async function getUserByEmail(email: string) {
+  const result = await pool.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
   return result.rows[0] || null;
 }
 
-export async function getAdminById(id: string) {
-  const result = await pool.query('SELECT * FROM admin_users WHERE id = $1', [id]);
-  return result.rows[0] ? rowToAdminUser(result.rows[0]) : null;
+export async function getUserById(id: string) {
+  const result = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+  return result.rows[0] ? rowToUser(result.rows[0]) : null;
 }
 
-export async function verifyAdminPassword(email: string, password: string): Promise<any | null> {
-  const row = await getAdminByEmail(email);
+export async function verifyPassword(email: string, password: string): Promise<any | null> {
+  const row = await getUserByEmail(email);
   if (!row) return null;
   const valid = await bcrypt.compare(password, row.password_hash);
   if (!valid) return null;
-  await pool.query('UPDATE admin_users SET last_login = NOW() WHERE id = $1', [row.id]);
-  return rowToAdminUser(row);
+  await pool.query('UPDATE users SET last_login = NOW() WHERE id = $1', [row.id]);
+  return rowToUser(row);
 }
 
 export async function createSession(userId: string): Promise<string> {
@@ -258,7 +294,7 @@ export async function createSession(userId: string): Promise<string> {
   const token = crypto.randomBytes(48).toString('hex');
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   await pool.query(
-    `INSERT INTO admin_sessions (id, user_id, token, expires_at) VALUES ($1, $2, $3, $4)`,
+    `INSERT INTO user_sessions (id, user_id, token, expires_at) VALUES ($1, $2, $3, $4)`,
     [id, userId, token, expiresAt]
   );
   return token;
@@ -266,14 +302,14 @@ export async function createSession(userId: string): Promise<string> {
 
 export async function getSessionUser(token: string) {
   const result = await pool.query(
-    `SELECT au.* FROM admin_sessions s JOIN admin_users au ON s.user_id = au.id WHERE s.token = $1 AND s.expires_at > NOW()`,
+    `SELECT u.* FROM user_sessions s JOIN users u ON s.user_id = u.id WHERE s.token = $1 AND s.expires_at > NOW()`,
     [token]
   );
-  return result.rows[0] ? rowToAdminUser(result.rows[0]) : null;
+  return result.rows[0] ? rowToUser(result.rows[0]) : null;
 }
 
 export async function deleteSession(token: string) {
-  await pool.query('DELETE FROM admin_sessions WHERE token = $1', [token]);
+  await pool.query('DELETE FROM user_sessions WHERE token = $1', [token]);
 }
 
 export async function createInviteToken(email: string, invitedBy: string): Promise<string> {
@@ -300,22 +336,34 @@ export async function markInviteUsed(token: string) {
 }
 
 export async function adminCount(): Promise<number> {
-  const result = await pool.query('SELECT COUNT(*) as count FROM admin_users');
+  const result = await pool.query("SELECT COUNT(*) as count FROM users WHERE user_role = 'admin'");
+  return parseInt(result.rows[0].count);
+}
+
+export async function userCount(): Promise<number> {
+  const result = await pool.query('SELECT COUNT(*) as count FROM users');
   return parseInt(result.rows[0].count);
 }
 
 export async function getAllAdmins() {
-  const result = await pool.query('SELECT * FROM admin_users ORDER BY created_at DESC');
-  return result.rows.map(rowToAdminUser);
+  const result = await pool.query("SELECT * FROM users WHERE user_role = 'admin' ORDER BY created_at DESC");
+  return result.rows.map(rowToUser);
 }
 
-function rowToAdminUser(row: any) {
+function rowToUser(row: any) {
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     avatarUrl: row.avatar_url,
-    role: row.role,
+    userRole: row.user_role,
+    cnpj: row.cnpj,
+    companyName: row.company_name,
+    segment: row.segment,
+    cpf: row.cpf,
+    whatsapp: row.whatsapp,
+    targetRole: row.target_role,
+    linkedCandidateId: row.linked_candidate_id,
     createdAt: row.created_at,
     lastLogin: row.last_login,
   };

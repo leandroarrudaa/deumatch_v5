@@ -11,12 +11,20 @@ import {
   Shield,
   ChevronRight,
   Loader,
-  Heart,
   Zap,
   Crown,
   UserPlus,
   LogIn,
   AlertCircle,
+  Building2,
+  User,
+  Lock,
+  Mail,
+  Briefcase,
+  Phone,
+  FileText,
+  ArrowLeft,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface LoginPageProps {
@@ -24,8 +32,10 @@ interface LoginPageProps {
   inviteToken?: string | null;
 }
 
+type AuthMode = 'login' | 'choose-role' | 'register-company' | 'register-candidate' | 'register-admin';
+
 export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,6 +46,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
   const [inviteEmail, setInviteEmail] = useState('');
   const [mounted, setMounted] = useState(false);
   const [activeFeature, setActiveFeature] = useState(0);
+
+  const [cnpj, setCnpj] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [segment, setSegment] = useState('');
+
+  const [cpf, setCpf] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [targetRole, setTargetRole] = useState('SDR');
+
+  const [validFields, setValidFields] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 100);
@@ -55,7 +75,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
       .then(data => {
         if (data.needsSetup) {
           setNeedsSetup(true);
-          setMode('register');
+          setMode('register-admin');
         }
       })
       .catch(() => {});
@@ -69,7 +89,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
           if (data.valid) {
             setInviteEmail(data.email);
             setEmail(data.email);
-            setMode('register');
+            setMode('register-admin');
           } else {
             setError('Link de convite inválido ou expirado.');
           }
@@ -78,26 +98,49 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
     }
   }, [inviteToken]);
 
+  const markValid = (field: string, value: string, minLen = 1) => {
+    setValidFields(prev => ({ ...prev, [field]: value.length >= minLen }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
 
     try {
-      if (mode === 'register') {
-        const res = await fetch('/api/auth/register', {
+      if (mode === 'login') {
+        const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, password, inviteToken: inviteToken || undefined }),
+          body: JSON.stringify({ email, password }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
         onAuth(data.user, data.token);
       } else {
-        const res = await fetch('/api/auth/login', {
+        const isCompany = mode === 'register-company';
+        const isCandidate = mode === 'register-candidate';
+        const body: any = {
+          name,
+          email,
+          password,
+          inviteToken: inviteToken || undefined,
+          userRole: isCompany ? 'company' : isCandidate ? 'candidate' : 'admin',
+        };
+        if (isCompany) {
+          body.cnpj = cnpj;
+          body.companyName = companyName;
+          body.segment = segment;
+        }
+        if (isCandidate) {
+          body.cpf = cpf;
+          body.whatsapp = whatsapp;
+          body.targetRole = targetRole;
+        }
+        const res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify(body),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
@@ -117,17 +160,224 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
     { icon: Zap, title: 'IA Comportamental', desc: 'Análises profundas de DNA comercial e potência de vendas.', color: 'from-emerald-400 to-teal-500' },
   ];
 
+  const inputClass = (field: string) =>
+    `w-full bg-white/5 border rounded-xl px-4 py-3.5 pl-12 text-white placeholder-white/20 text-sm font-medium focus:outline-none transition-all duration-300 ${
+      validFields[field]
+        ? 'border-[#FF7F47]/60 shadow-[0_0_12px_rgba(255,127,71,0.15)]'
+        : 'border-white/10 focus:border-[#FF7F47]/50 focus:ring-2 focus:ring-[#FF7F47]/10'
+    }`;
+
+  const isRegisterMode = mode !== 'login' && mode !== 'choose-role';
+
+  const renderRoleSelection = () => (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={() => { setMode('register-candidate'); setError(''); }}
+        className="w-full group relative overflow-hidden rounded-2xl border border-white/10 p-6 text-left transition-all duration-300 hover:border-emerald-500/30 hover:bg-emerald-500/5"
+      >
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shrink-0">
+            <User size={24} className="text-white" />
+          </div>
+          <div>
+            <h3 className="text-lg font-black text-white mb-1">Sou Vendedor</h3>
+            <p className="text-xs text-white/40">Candidate-se a vagas e faça sua avaliação comportamental.</p>
+          </div>
+          <ChevronRight size={20} className="text-white/20 group-hover:text-emerald-400 group-hover:translate-x-1 transition-all ml-auto shrink-0" />
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => { setMode('register-company'); setError(''); }}
+        className="w-full group relative overflow-hidden rounded-2xl border border-white/10 p-6 text-left transition-all duration-300 hover:border-indigo-500/30 hover:bg-indigo-500/5"
+      >
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-400 to-violet-500 flex items-center justify-center shadow-lg shrink-0">
+            <Building2 size={24} className="text-white" />
+          </div>
+          <div>
+            <h3 className="text-lg font-black text-white mb-1">Sou Empresa</h3>
+            <p className="text-xs text-white/40">Publique vagas e encontre os melhores talentos em vendas.</p>
+          </div>
+          <ChevronRight size={20} className="text-white/20 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all ml-auto shrink-0" />
+        </div>
+      </button>
+    </div>
+  );
+
+  const renderCompanyFields = () => (
+    <>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">CNPJ</label>
+        <div className="relative">
+          <FileText size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <input
+            type="text"
+            value={cnpj}
+            onChange={e => { setCnpj(e.target.value); markValid('cnpj', e.target.value, 14); }}
+            placeholder="00.000.000/0001-00"
+            required
+            className={inputClass('cnpj')}
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Nome do Responsável</label>
+        <div className="relative">
+          <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <input
+            type="text"
+            value={name}
+            onChange={e => { setName(e.target.value); markValid('name', e.target.value, 2); }}
+            placeholder="Maria Oliveira"
+            required
+            className={inputClass('name')}
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Nome da Empresa</label>
+        <div className="relative">
+          <Building2 size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <input
+            type="text"
+            value={companyName}
+            onChange={e => { setCompanyName(e.target.value); markValid('companyName', e.target.value, 2); }}
+            placeholder="Tech Solutions Ltda"
+            required
+            className={inputClass('companyName')}
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Segmento</label>
+        <div className="relative">
+          <Briefcase size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <select
+            value={segment}
+            onChange={e => { setSegment(e.target.value); markValid('segment', e.target.value); }}
+            required
+            className={`${inputClass('segment')} appearance-none cursor-pointer`}
+          >
+            <option value="" className="bg-slate-900">Selecione o segmento</option>
+            <option value="SaaS" className="bg-slate-900">SaaS / Software</option>
+            <option value="Fintech" className="bg-slate-900">Fintech</option>
+            <option value="E-commerce" className="bg-slate-900">E-commerce</option>
+            <option value="Indústria" className="bg-slate-900">Indústria</option>
+            <option value="Serviços" className="bg-slate-900">Serviços</option>
+            <option value="Educação" className="bg-slate-900">Educação / EdTech</option>
+            <option value="Saúde" className="bg-slate-900">Saúde / HealthTech</option>
+            <option value="Consultoria" className="bg-slate-900">Consultoria</option>
+            <option value="Varejo" className="bg-slate-900">Varejo</option>
+            <option value="Outro" className="bg-slate-900">Outro</option>
+          </select>
+        </div>
+      </div>
+    </>
+  );
+
+  const renderCandidateFields = () => (
+    <>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">CPF</label>
+        <div className="relative">
+          <FileText size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <input
+            type="text"
+            value={cpf}
+            onChange={e => { setCpf(e.target.value); markValid('cpf', e.target.value, 11); }}
+            placeholder="000.000.000-00"
+            required
+            className={inputClass('cpf')}
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Nome Completo</label>
+        <div className="relative">
+          <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <input
+            type="text"
+            value={name}
+            onChange={e => { setName(e.target.value); markValid('name', e.target.value, 2); }}
+            placeholder="João Silva"
+            required
+            className={inputClass('name')}
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">WhatsApp</label>
+        <div className="relative">
+          <Phone size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <input
+            type="text"
+            value={whatsapp}
+            onChange={e => { setWhatsapp(e.target.value); markValid('whatsapp', e.target.value, 10); }}
+            placeholder="(11) 99999-9999"
+            required
+            className={inputClass('whatsapp')}
+          />
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Cargo Pretendido</label>
+        <div className="relative">
+          <Briefcase size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+          <select
+            value={targetRole}
+            onChange={e => { setTargetRole(e.target.value); markValid('targetRole', e.target.value); }}
+            required
+            className={`${inputClass('targetRole')} appearance-none cursor-pointer`}
+          >
+            <option value="SDR" className="bg-slate-900">SDR</option>
+            <option value="BDR" className="bg-slate-900">BDR</option>
+            <option value="Closer" className="bg-slate-900">Closer</option>
+            <option value="Account Executive" className="bg-slate-900">Account Executive</option>
+            <option value="CS" className="bg-slate-900">Customer Success</option>
+            <option value="Sales Manager" className="bg-slate-900">Gestor de Vendas</option>
+          </select>
+        </div>
+      </div>
+    </>
+  );
+
+  const getHeaderContent = () => {
+    if (needsSetup) {
+      return { icon: Sparkles, iconColor: 'from-[#FF7F47] to-[#FF0072]', title: 'Configuração Inicial', subtitle: 'Crie sua conta de administrador para começar.' };
+    }
+    if (inviteToken && inviteEmail) {
+      return { icon: UserPlus, iconColor: 'from-emerald-400 to-teal-500', title: 'Convite Aceito!', subtitle: 'Complete seu cadastro para acessar a plataforma.' };
+    }
+    if (mode === 'choose-role') {
+      return { icon: UserPlus, iconColor: 'from-[#FF7F47] to-[#FF0072]', title: 'Criar Conta', subtitle: 'Escolha seu perfil para começar.' };
+    }
+    if (mode === 'register-company') {
+      return { icon: Building2, iconColor: 'from-indigo-400 to-violet-500', title: 'Cadastro Empresa', subtitle: 'Preencha os dados da sua empresa.' };
+    }
+    if (mode === 'register-candidate') {
+      return { icon: User, iconColor: 'from-emerald-400 to-teal-500', title: 'Cadastro Vendedor', subtitle: 'Preencha seus dados para se candidatar.' };
+    }
+    if (mode === 'login') {
+      return { icon: LogIn, iconColor: 'from-[#FF7F47] to-[#FF0072]', title: 'Bem-vindo de volta', subtitle: 'Faça login para acessar a plataforma.' };
+    }
+    return { icon: UserPlus, iconColor: 'from-[#FF7F47] to-[#FF0072]', title: 'Criar Conta Admin', subtitle: 'Cadastre-se para administrar a plataforma.' };
+  };
+
+  const header = getHeaderContent();
+  const HeaderIcon = header.icon;
+
   return (
     <div className="min-h-screen flex bg-slate-950 overflow-hidden relative">
       
-      {/* Animated Background */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute -top-1/2 -left-1/2 w-[200%] h-[200%] bg-[radial-gradient(ellipse_at_30%_20%,rgba(255,127,71,0.08)_0%,transparent_50%)]"></div>
         <div className="absolute -bottom-1/2 -right-1/2 w-[200%] h-[200%] bg-[radial-gradient(ellipse_at_70%_80%,rgba(255,0,114,0.06)_0%,transparent_50%)]"></div>
         <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#FF7F47]/20 to-transparent"></div>
       </div>
 
-      {/* Floating Particles */}
       <div className="absolute inset-0 pointer-events-none">
         {[...Array(6)].map((_, i) => (
           <div 
@@ -146,10 +396,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
         ))}
       </div>
 
-      {/* LEFT PANEL — Features Showcase (hidden on mobile) */}
       <div className={`hidden lg:flex flex-col justify-center w-1/2 p-16 xl:p-24 relative z-10 transition-all duration-1000 ${mounted ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-12'}`}>
         
-        {/* Logo */}
         <div className="flex items-center gap-4 mb-16">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center shadow-lg shadow-orange-500/25">
             <Flame size={28} className="text-white" />
@@ -162,7 +410,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
           </div>
         </div>
 
-        {/* Hero Text */}
         <h2 className="text-4xl xl:text-5xl font-black text-white leading-tight mb-6">
           O match perfeito entre
           <br />
@@ -174,7 +421,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
           A plataforma de recrutamento que usa ciência comportamental e IA para conectar os melhores vendedores às vagas certas.
         </p>
 
-        {/* Feature Cards */}
         <div className="space-y-4">
           {features.map((feature, idx) => {
             const FeatureIcon = feature.icon;
@@ -201,7 +447,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
           })}
         </div>
 
-        {/* Bottom Stats */}
         <div className="flex items-center gap-8 mt-12 pt-8 border-t border-white/5">
           <div>
             <p className="text-2xl font-black text-white">100%</p>
@@ -220,11 +465,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
         </div>
       </div>
 
-      {/* RIGHT PANEL — Login/Register Form */}
       <div className={`flex-1 flex items-center justify-center p-6 sm:p-12 relative z-10 transition-all duration-1000 delay-200 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
         <div className="w-full max-w-md">
           
-          {/* Mobile Logo */}
           <div className="lg:hidden flex items-center justify-center gap-3 mb-10">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center shadow-lg shadow-orange-500/25">
               <Flame size={24} className="text-white" />
@@ -234,49 +477,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
             </h1>
           </div>
 
-          {/* Form Card */}
           <div className="relative">
             <div className="absolute -inset-0.5 bg-gradient-to-r from-[#FF7F47]/20 to-[#FF0072]/20 rounded-3xl blur-xl"></div>
-            <div className="relative bg-slate-900/80 backdrop-blur-xl rounded-3xl border border-white/10 p-8 sm:p-10 shadow-2xl">
+            <div className="relative bg-slate-900/80 backdrop-blur-xl rounded-3xl border border-white/10 shadow-2xl" style={{ padding: '40px' }}>
               
-              {/* Header */}
               <div className="text-center mb-8">
-                {needsSetup ? (
-                  <>
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center mx-auto mb-4 shadow-lg shadow-orange-500/20">
-                      <Sparkles size={28} className="text-white" />
-                    </div>
-                    <h2 className="text-2xl font-black text-white mb-2">Configuração Inicial</h2>
-                    <p className="text-sm text-white/40">Crie sua conta de administrador para começar.</p>
-                  </>
-                ) : inviteToken && inviteEmail ? (
-                  <>
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
-                      <UserPlus size={28} className="text-white" />
-                    </div>
-                    <h2 className="text-2xl font-black text-white mb-2">Convite Aceito!</h2>
-                    <p className="text-sm text-white/40">Complete seu cadastro para acessar a plataforma.</p>
-                  </>
-                ) : mode === 'login' ? (
-                  <>
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center mx-auto mb-4 shadow-lg shadow-orange-500/20">
-                      <LogIn size={28} className="text-white" />
-                    </div>
-                    <h2 className="text-2xl font-black text-white mb-2">Bem-vindo de volta</h2>
-                    <p className="text-sm text-white/40">Faça login para acessar o painel.</p>
-                  </>
-                ) : (
-                  <>
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FF7F47] to-[#FF0072] flex items-center justify-center mx-auto mb-4 shadow-lg shadow-orange-500/20">
-                      <UserPlus size={28} className="text-white" />
-                    </div>
-                    <h2 className="text-2xl font-black text-white mb-2">Criar Conta</h2>
-                    <p className="text-sm text-white/40">Cadastre-se para administrar vagas.</p>
-                  </>
-                )}
+                <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${header.iconColor} flex items-center justify-center mx-auto mb-4 shadow-lg`}>
+                  <HeaderIcon size={28} className="text-white" />
+                </div>
+                <h2 className="text-2xl font-black text-white mb-2">{header.title}</h2>
+                <p className="text-sm text-white/40">{header.subtitle}</p>
               </div>
 
-              {/* Error Alert */}
               {error && (
                 <div className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-6">
                   <AlertCircle size={16} className="text-red-400 shrink-0" />
@@ -284,102 +496,160 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
                 </div>
               )}
 
-              {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {mode === 'register' && (
-                  <div>
-                    <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Nome Completo</label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={name}
-                        onChange={e => setName(e.target.value)}
-                        placeholder="João Silva"
-                        required
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3.5 text-white placeholder-white/20 text-sm font-medium focus:outline-none focus:border-[#FF7F47]/50 focus:ring-2 focus:ring-[#FF7F47]/10 transition-all duration-300"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">E-mail</label>
-                  <div className="relative">
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      placeholder="seu@email.com"
-                      required
-                      readOnly={!!inviteEmail}
-                      className={`w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3.5 text-white placeholder-white/20 text-sm font-medium focus:outline-none focus:border-[#FF7F47]/50 focus:ring-2 focus:ring-[#FF7F47]/10 transition-all duration-300 ${inviteEmail ? 'opacity-60 cursor-not-allowed' : ''}`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Senha</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      placeholder={mode === 'register' ? 'Mínimo 6 caracteres' : '••••••••'}
-                      required
-                      minLength={mode === 'register' ? 6 : undefined}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3.5 pr-12 text-white placeholder-white/20 text-sm font-medium focus:outline-none focus:border-[#FF7F47]/50 focus:ring-2 focus:ring-[#FF7F47]/10 transition-all duration-300"
-                    />
+              {mode === 'choose-role' ? (
+                <>
+                  {renderRoleSelection()}
+                  <div className="mt-6 text-center">
                     <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors p-1"
+                      onClick={() => { setMode('login'); setError(''); }}
+                      className="text-sm text-white/30 hover:text-white/60 transition-colors"
                     >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      <span className="flex items-center justify-center gap-1">
+                        <ArrowLeft size={14} /> Voltar para o login
+                      </span>
                     </button>
                   </div>
-                </div>
+                </>
+              ) : (
+                <>
+                  {(mode === 'register-company' || mode === 'register-candidate') && !needsSetup && !inviteToken && (
+                    <button
+                      onClick={() => { setMode('choose-role'); setError(''); }}
+                      className="flex items-center gap-1 text-xs text-white/30 hover:text-white/60 transition-colors mb-5"
+                    >
+                      <ArrowLeft size={12} /> Voltar
+                    </button>
+                  )}
 
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full relative group overflow-hidden rounded-xl py-4 font-black text-white text-sm tracking-wide disabled:opacity-50 transition-all duration-300 hover:shadow-lg hover:shadow-orange-500/20 active:scale-[0.98]"
-                >
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#FF7F47] to-[#FF0072] transition-all duration-300 group-hover:scale-105"></div>
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#FF0072] to-[#FF7F47] opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                  <span className="relative flex items-center justify-center gap-2">
-                    {isLoading ? (
-                      <Loader size={18} className="animate-spin" />
-                    ) : mode === 'login' ? (
-                      <>
-                        Entrar na Plataforma
-                        <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
-                      </>
-                    ) : (
-                      <>
-                        {needsSetup ? 'Criar Conta Master' : 'Criar Minha Conta'}
-                        <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
-                      </>
+                  <form onSubmit={handleSubmit} className="space-y-5">
+                    {mode === 'register-admin' && !needsSetup && !inviteToken && null}
+
+                    {mode === 'register-company' && renderCompanyFields()}
+                    {mode === 'register-candidate' && renderCandidateFields()}
+
+                    {mode === 'register-admin' && (
+                      <div>
+                        <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Nome Completo</label>
+                        <div className="relative">
+                          <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+                          <input
+                            type="text"
+                            value={name}
+                            onChange={e => { setName(e.target.value); markValid('name', e.target.value, 2); }}
+                            placeholder="João Silva"
+                            required
+                            className={inputClass('name')}
+                          />
+                        </div>
+                      </div>
                     )}
-                  </span>
-                </button>
-              </form>
 
-              {/* Toggle Mode */}
-              {!needsSetup && !inviteToken && (
-                <div className="mt-6 text-center">
-                  <p className="text-sm text-white/30">
-                    {mode === 'login' ? 'Recebeu um convite?' : 'Já tem uma conta?'}{' '}
+                    <div>
+                      <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">
+                        {mode === 'register-company' ? 'E-mail Corporativo' : 'E-mail'}
+                      </label>
+                      <div className="relative">
+                        <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+                        <input
+                          type="email"
+                          value={email}
+                          onChange={e => { setEmail(e.target.value); markValid('email', e.target.value, 5); }}
+                          placeholder="seu@email.com"
+                          required
+                          readOnly={!!inviteEmail}
+                          className={`${inputClass('email')} ${inviteEmail ? 'opacity-60 cursor-not-allowed' : ''}`}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-black text-white/40 uppercase tracking-widest mb-2">Senha</label>
+                      <div className="relative">
+                        <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={e => { setPassword(e.target.value); markValid('password', e.target.value, 6); }}
+                          placeholder={isRegisterMode ? 'Mínimo 6 caracteres' : '••••••••'}
+                          required
+                          minLength={isRegisterMode ? 6 : undefined}
+                          className={`${inputClass('password')} !pr-12`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors p-1"
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+
                     <button
-                      onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}
-                      className="text-[#FF7F47] font-bold hover:text-[#FF0072] transition-colors"
+                      type="submit"
+                      disabled={isLoading}
+                      className="w-full relative group overflow-hidden rounded-xl py-4 font-black text-white text-sm tracking-wide disabled:opacity-50 transition-all duration-300 hover:shadow-lg hover:shadow-orange-500/20 active:scale-[0.98]"
                     >
-                      {mode === 'login' ? 'Criar conta' : 'Fazer login'}
+                      <div className="absolute inset-0 bg-gradient-to-r from-[#FF7F47] to-[#FF0072] transition-all duration-300 group-hover:scale-105"></div>
+                      <div className="absolute inset-0 bg-gradient-to-r from-[#FF0072] to-[#FF7F47] opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                      <span className="relative flex items-center justify-center gap-2">
+                        {isLoading ? (
+                          <Loader size={18} className="animate-spin" />
+                        ) : mode === 'login' ? (
+                          <>
+                            Entrar na Plataforma
+                            <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                          </>
+                        ) : mode === 'register-company' ? (
+                          <>
+                            Cadastrar Empresa
+                            <Building2 size={18} className="group-hover:translate-x-1 transition-transform" />
+                          </>
+                        ) : mode === 'register-candidate' ? (
+                          <>
+                            Criar Meu Perfil
+                            <CheckCircle2 size={18} className="group-hover:translate-x-1 transition-transform" />
+                          </>
+                        ) : (
+                          <>
+                            {needsSetup ? 'Criar Conta Master' : 'Criar Minha Conta'}
+                            <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                          </>
+                        )}
+                      </span>
                     </button>
-                  </p>
-                </div>
+                  </form>
+
+                  {!needsSetup && !inviteToken && mode === 'login' && (
+                    <div className="mt-6 text-center">
+                      <p className="text-sm text-white/30">
+                        Não tem conta?{' '}
+                        <button
+                          onClick={() => { setMode('choose-role'); setError(''); }}
+                          className="text-[#FF7F47] font-bold hover:text-[#FF0072] transition-colors"
+                        >
+                          Criar conta
+                        </button>
+                      </p>
+                    </div>
+                  )}
+
+                  {!needsSetup && !inviteToken && isRegisterMode && (
+                    <div className="mt-6 text-center">
+                      <p className="text-sm text-white/30">
+                        Já tem uma conta?{' '}
+                        <button
+                          onClick={() => { setMode('login'); setError(''); }}
+                          className="text-[#FF7F47] font-bold hover:text-[#FF0072] transition-colors"
+                        >
+                          Fazer login
+                        </button>
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
 
-              {/* Security Note */}
               <div className="mt-8 flex items-center justify-center gap-2 text-white/15 text-[10px] font-bold uppercase tracking-wider">
                 <Shield size={12} />
                 <span>Conexão segura • Dados criptografados</span>
@@ -387,7 +657,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
             </div>
           </div>
 
-          {/* Mobile Features */}
           <div className="lg:hidden mt-8 flex items-center justify-center gap-6 text-white/20 text-[10px] font-bold uppercase tracking-wider">
             <span className="flex items-center gap-1"><BrainCircuit size={12} /> Big Five</span>
             <span className="flex items-center gap-1"><Target size={12} /> Pipeline</span>
@@ -396,7 +665,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuth, inviteToken }) => 
         </div>
       </div>
 
-      {/* Animation Keyframes */}
       <style>{`
         @keyframes float {
           0%, 100% { transform: translateY(0) translateX(0); }

@@ -16,6 +16,8 @@ import { TalentMatchView } from './components/TalentMatchView';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { RecruiterDashboard } from './components/RecruiterDashboard'; 
 import { LoginPage } from './components/LoginPage';
+import { CompanyDashboard } from './components/CompanyDashboard';
+import { CandidatePortal } from './components/CandidatePortal';
 import { fetchStates, fetchCities, State } from './services/locations';
 import { 
   Users, 
@@ -559,6 +561,14 @@ const App: React.FC = () => {
 
   if (!authUser && !isPublicMode) {
     return <LoginPage onAuth={handleAuth} inviteToken={urlInviteToken} />;
+  }
+
+  if (authUser && authUser.userRole === 'company') {
+    return <CompanyDashboard authUser={authUser} authToken={authToken!} onLogout={handleLogout} />;
+  }
+
+  if (authUser && authUser.userRole === 'candidate') {
+    return <CandidatePortal authUser={authUser} authToken={authToken!} onLogout={handleLogout} />;
   }
 
   if (isLoading && authUser) {

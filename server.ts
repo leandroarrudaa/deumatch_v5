@@ -15,30 +15,44 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { name, email, password, inviteToken } = req.body;
+    const { name, email, password, inviteToken, userRole, cnpj, companyName, segment, cpf, whatsapp, targetRole } = req.body;
     if (!name || !email || !password) return res.status(400).json({ error: 'Nome, email e senha são obrigatórios.' });
     if (password.length < 6) return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
 
-    const count = await db.adminCount();
-    if (count > 0 && !inviteToken) {
-      return res.status(403).json({ error: 'Cadastro apenas via link de convite.' });
-    }
+    const adminCnt = await db.adminCount();
+    const isFirstAdmin = adminCnt === 0;
 
-    if (inviteToken) {
+    let finalRole: 'admin' | 'company' | 'candidate' = isFirstAdmin ? 'admin' : (userRole || 'candidate');
+
+    if (finalRole === 'admin' && !isFirstAdmin) {
+      if (!inviteToken) return res.status(403).json({ error: 'Cadastro de admin apenas via link de convite.' });
       const invite = await db.getInviteByToken(inviteToken);
       if (!invite) return res.status(403).json({ error: 'Link de convite inválido ou expirado.' });
       if (invite.email.toLowerCase() !== email.toLowerCase()) return res.status(403).json({ error: 'Este convite foi gerado para outro e-mail.' });
     }
 
-    const existing = await db.getAdminByEmail(email);
+    if (finalRole === 'company') {
+      if (!cnpj || !companyName || !segment) return res.status(400).json({ error: 'CNPJ, nome da empresa e segmento são obrigatórios.' });
+    }
+    if (finalRole === 'candidate') {
+      if (!cpf || !whatsapp || !targetRole) return res.status(400).json({ error: 'CPF, WhatsApp e cargo pretendido são obrigatórios.' });
+    }
+
+    const existing = await db.getUserByEmail(email);
     if (existing) return res.status(409).json({ error: 'Este e-mail já está cadastrado.' });
 
-    const user = await db.createAdminUser(name, email, password);
+    let user;
+    if (finalRole === 'candidate') {
+      user = await db.createCandidateFromAuth({ name, email, password, userRole: 'candidate', cpf, whatsapp, targetRole });
+    } else {
+      user = await db.createUser({ name, email, password, userRole: finalRole, cnpj, companyName, segment });
+    }
+
     if (inviteToken) await db.markInviteUsed(inviteToken);
     const sessionToken = await db.createSession(user.id);
     res.status(201).json({ user, token: sessionToken });
   } catch (error) {
-    console.error('Error registering admin:', error);
+    console.error('Error registering user:', error);
     res.status(500).json({ error: 'Erro ao criar conta.' });
   }
 });
@@ -48,7 +62,7 @@ app.post('/api/auth/login', async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Email e senha são obrigatórios.' });
 
-    const user = await db.verifyAdminPassword(email, password);
+    const user = await db.verifyPassword(email, password);
     if (!user) return res.status(401).json({ error: 'Email ou senha incorretos.' });
 
     const sessionToken = await db.createSession(user.id);
@@ -140,18 +154,28 @@ const requireAuth = async (req: any, res: any, next: any) => {
   }
 };
 
-// Apply auth middleware to all data endpoints
+const requireRole = (...roles: string[]) => {
+  return (req: any, res: any, next: any) => {
+    if (!req.authUser) return res.status(401).json({ error: 'Não autenticado.' });
+    if (!roles.includes(req.authUser.userRole)) return res.status(403).json({ error: 'Acesso negado.' });
+    next();
+  };
+};
+
 app.use('/api/jobs', requireAuth);
 app.use('/api/candidates', requireAuth);
 app.use('/api/applications', requireAuth);
-app.use('/api/stats', requireAuth);
-app.use('/api/generate-mandate', requireAuth);
+app.use('/api/stats', requireAuth, requireRole('admin'));
+app.use('/api/generate-mandate', requireAuth, requireRole('admin', 'company'));
 
 // ==================== JOBS API ====================
 
-app.get('/api/jobs', async (_req, res) => {
+app.get('/api/jobs', async (req: any, res) => {
   try {
     const jobs = await db.getAllJobs();
+    if (req.authUser.userRole === 'candidate') {
+      return res.json(jobs.map((j: any) => ({ id: j.id, title: j.title, company: j.company, role: j.role, seniority: j.seniority, location: j.location, description: j.description, active: j.active })));
+    }
     res.json(jobs);
   } catch (error) {
     console.error('Error fetching jobs:', error);
@@ -159,7 +183,7 @@ app.get('/api/jobs', async (_req, res) => {
   }
 });
 
-app.get('/api/jobs/:id', async (req, res) => {
+app.get('/api/jobs/:id', async (req: any, res) => {
   try {
     const job = await db.getJobById(req.params.id);
     if (!job) return res.status(404).json({ error: 'Vaga não encontrada.' });
@@ -170,7 +194,7 @@ app.get('/api/jobs/:id', async (req, res) => {
   }
 });
 
-app.post('/api/jobs', async (req, res) => {
+app.post('/api/jobs', requireRole('admin', 'company'), async (req: any, res) => {
   try {
     const job = await db.createJob(req.body);
     res.status(201).json(job);
@@ -180,7 +204,7 @@ app.post('/api/jobs', async (req, res) => {
   }
 });
 
-app.put('/api/jobs/:id', async (req, res) => {
+app.put('/api/jobs/:id', requireRole('admin', 'company'), async (req: any, res) => {
   try {
     const job = await db.updateJob(req.params.id, req.body);
     if (!job) return res.status(404).json({ error: 'Vaga não encontrada.' });
@@ -191,7 +215,7 @@ app.put('/api/jobs/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/jobs/:id', async (req, res) => {
+app.delete('/api/jobs/:id', requireRole('admin'), async (req: any, res) => {
   try {
     await db.deleteJob(req.params.id);
     res.json({ success: true });
@@ -203,7 +227,7 @@ app.delete('/api/jobs/:id', async (req, res) => {
 
 // ==================== CANDIDATES API ====================
 
-app.get('/api/candidates', async (_req, res) => {
+app.get('/api/candidates', requireRole('admin', 'company'), async (_req, res) => {
   try {
     const candidates = await db.getAllCandidates();
     res.json(candidates);
@@ -213,8 +237,11 @@ app.get('/api/candidates', async (_req, res) => {
   }
 });
 
-app.get('/api/candidates/:id', async (req, res) => {
+app.get('/api/candidates/:id', async (req: any, res) => {
   try {
+    if (req.authUser.userRole === 'candidate' && req.authUser.linkedCandidateId !== req.params.id) {
+      return res.status(403).json({ error: 'Acesso negado.' });
+    }
     const candidate = await db.getCandidateById(req.params.id);
     if (!candidate) return res.status(404).json({ error: 'Candidato não encontrado.' });
     res.json(candidate);
@@ -224,7 +251,7 @@ app.get('/api/candidates/:id', async (req, res) => {
   }
 });
 
-app.post('/api/candidates', async (req, res) => {
+app.post('/api/candidates', requireRole('admin', 'company'), async (req: any, res) => {
   try {
     const candidate = await db.createCandidate(req.body);
     res.status(201).json(candidate);
@@ -234,8 +261,11 @@ app.post('/api/candidates', async (req, res) => {
   }
 });
 
-app.put('/api/candidates/:id', async (req, res) => {
+app.put('/api/candidates/:id', async (req: any, res) => {
   try {
+    if (req.authUser.userRole === 'candidate' && req.authUser.linkedCandidateId !== req.params.id) {
+      return res.status(403).json({ error: 'Acesso negado.' });
+    }
     const candidate = await db.updateCandidate(req.params.id, req.body);
     if (!candidate) return res.status(404).json({ error: 'Candidato não encontrado.' });
     res.json(candidate);
@@ -245,7 +275,7 @@ app.put('/api/candidates/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/candidates/:id', async (req, res) => {
+app.delete('/api/candidates/:id', requireRole('admin'), async (req: any, res) => {
   try {
     await db.deleteCandidate(req.params.id);
     res.json({ success: true });
@@ -257,7 +287,7 @@ app.delete('/api/candidates/:id', async (req, res) => {
 
 // ==================== APPLICATIONS API ====================
 
-app.get('/api/applications', async (_req, res) => {
+app.get('/api/applications', requireRole('admin', 'company'), async (_req, res) => {
   try {
     const applications = await db.getAllApplications();
     res.json(applications);
@@ -267,7 +297,7 @@ app.get('/api/applications', async (_req, res) => {
   }
 });
 
-app.post('/api/applications', async (req, res) => {
+app.post('/api/applications', requireRole('admin', 'company'), async (req: any, res) => {
   try {
     const application = await db.createApplication(req.body);
     res.status(201).json(application);
@@ -277,7 +307,7 @@ app.post('/api/applications', async (req, res) => {
   }
 });
 
-app.patch('/api/applications/:jobId/:candidateId', async (req, res) => {
+app.patch('/api/applications/:jobId/:candidateId', requireRole('admin', 'company'), async (req: any, res) => {
   try {
     const { status } = req.body;
     const application = await db.updateApplicationStatus(req.params.jobId, req.params.candidateId, status);
@@ -289,7 +319,7 @@ app.patch('/api/applications/:jobId/:candidateId', async (req, res) => {
   }
 });
 
-app.delete('/api/applications/:jobId/:candidateId', async (req, res) => {
+app.delete('/api/applications/:jobId/:candidateId', requireRole('admin'), async (req: any, res) => {
   try {
     await db.deleteApplication(req.params.jobId, req.params.candidateId);
     res.json({ success: true });

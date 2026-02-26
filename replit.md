@@ -37,12 +37,17 @@ Preferred communication style: Simple, everyday language.
 - `jobs` — TEXT PK (`id`), stores role details, company info, salary range (JSONB), required skills (JSONB), culture fit (JSONB), tech stack (JSONB), daily routine (JSONB), tactical mandate, deadlines
 - `candidates` — TEXT PK (`id`), stores profile info, Big Five scores (JSONB), 20 sub-traits (JSONB), skills (JSONB), archetype, AI-generated narratives, challenge submissions (JSONB)
 - `applications` — SERIAL PK, composite unique on (job_id, candidate_id), status tracking for Kanban pipeline
+- `users` — TEXT PK (`id`), unified auth table with `user_role` ('admin'|'company'|'candidate'), stores common auth fields + role-specific fields (cnpj/companyName/segment for companies, cpf/whatsapp/targetRole for candidates, linked_candidate_id for candidates)
+- `user_sessions` — TEXT PK (`id`), session tokens with 30-day expiration, FK to users
+- `invite_tokens` — TEXT PK (`id`), admin invite system with 7-day expiration
 
 **Key Design Decisions:**
 - TEXT primary keys to match existing frontend ID generation (`j${Date.now()}`, `c${Date.now()}`)
 - JSONB columns for arrays and nested objects to keep schema simple and aligned with TypeScript types
 - Indexes on role, active status, and application foreign keys for query performance
 - Auto-seed from `services/mockData.ts` on first startup (idempotent check)
+- Unified `users` table with role discrimination instead of separate tables per role
+- Candidate users get auto-linked records in the `candidates` table via `linked_candidate_id`
 
 ### REST API Endpoints
 
@@ -62,8 +67,15 @@ Preferred communication style: Simple, everyday language.
 | POST | `/api/applications` | Create application (upsert) |
 | PATCH | `/api/applications/:jobId/:candidateId` | Update application status |
 | DELETE | `/api/applications/:jobId/:candidateId` | Delete application |
-| GET | `/api/stats` | Dashboard statistics |
-| POST | `/api/generate-mandate` | Generate tactical mandate via Gemini AI |
+| GET | `/api/stats` | Dashboard statistics (admin only) |
+| POST | `/api/generate-mandate` | Generate tactical mandate via Gemini AI (admin/company) |
+| POST | `/api/auth/register` | Register user (admin/company/candidate) |
+| POST | `/api/auth/login` | Login with email/password |
+| GET | `/api/auth/me` | Get current user from session |
+| POST | `/api/auth/logout` | Logout / destroy session |
+| POST | `/api/auth/invite` | Generate admin invite link |
+| GET | `/api/auth/invite/:token` | Validate invite token |
+| GET | `/api/auth/setup-status` | Check if first admin needs setup |
 
 ### Key Architectural Decisions
 
@@ -88,12 +100,15 @@ Preferred communication style: Simple, everyday language.
    - Custom visual layout with brand colors and card-based design
 
 5. **Component Architecture:**
-   - `App.tsx` — Root component, holds all state, manages tab navigation (Jobs, Talent Pool, Onboarding)
-   - `components/` — Presentational components: `JobCard`, `CandidateCard`, `KanbanBoard`, `Modal`, `Badge`, `MatchRing`, `BigFiveRadar`, `BigFiveStats`, `CandidateDossier`, `AddJobForm`, `AddCandidateForm`, `JobDetailView`, `TalentMatchView`, `OnboardingFlow`, `RecruiterDashboard`
-   - `services/` — Business logic and data: `matchLogic.ts`, `aiSimulation.ts`, `mockData.ts`, `locations.ts`, `pdfGenerator.ts`, `roleChallenges.ts`
+   - `App.tsx` — Root component, holds admin state, manages tab navigation (Jobs, Talent Pool, Onboarding). Routes to role-specific dashboards based on `authUser.userRole`.
+   - `components/LoginPage.tsx` — Unified login/registration page with role selection (Vendedor/Empresa), brand gradient design
+   - `components/CompanyDashboard.tsx` — Company-specific dashboard (job management, pipeline, matches)
+   - `components/CandidatePortal.tsx` — Candidate portal (profile view, assessment trigger)
+   - `components/` — Shared presentational components: `JobCard`, `CandidateCard`, `KanbanBoard`, `Modal`, `Badge`, `MatchRing`, `BigFiveRadar`, `BigFiveStats`, `CandidateDossier`, `AddJobForm`, `AddCandidateForm`, `JobDetailView`, `TalentMatchView`, `OnboardingFlow`, `RecruiterDashboard`
+   - `services/` — Business logic and data: `matchLogic.ts`, `aiSimulation.ts`, `mockData.ts`, `locations.ts`, `pdfGenerator.ts`, `roleChallenges.ts`, `geminiService.ts`
    - `db.ts` — Database access layer with CRUD functions and row mappers (snake_case DB → camelCase TypeScript)
 
-6. **Routing:** No router library — navigation is handled via state (`activeTab`, modal visibility flags) in `App.tsx`
+6. **Routing:** No router library — role-based routing via `authUser.userRole` in `App.tsx` (admin → full dashboard, company → CompanyDashboard, candidate → CandidatePortal). Navigation within each view is state-driven (`activeTab`, modal visibility).
 
 7. **Gemini API Integration:** The `GEMINI_API_KEY` secret is used server-side only (in `server.ts`). The `/api/generate-mandate` endpoint calls Gemini 3.1 Pro to auto-generate a "Resumo Tático da Vaga" whenever a new job is created or edited. The API key is never exposed to the client.
 
@@ -127,7 +142,7 @@ Preferred communication style: Simple, everyday language.
 - **Gemini 3.1 Pro API** — Called server-side to generate tactical job summaries ("Resumo Tático da Vaga") when jobs are created or edited.
 
 ## Recent Changes
-- **2026-02-21:** Added admin authentication system with login/register pages. DB tables: `admin_users`, `admin_sessions`, `invite_tokens`. First user registers freely (setup mode), subsequent admins require invite links (7-day expiry). Session-based auth with bcryptjs password hashing. Beautiful Tinder-inspired login page with dark theme, animated features showcase, brand gradients. Sidebar shows logged-in user info with logout and "Convidar Admin" button. Invite modal generates shareable registration links. Auth state persisted in localStorage.
+- **2026-02-26:** Implemented 3-level auth system (Admin/Company/Candidate). Migrated from `admin_users` to unified `users` table with `user_role` column. New LoginPage with role selection (Sou Vendedor / Sou Empresa) and role-specific registration forms (Company: CNPJ, company name, segment; Candidate: CPF, WhatsApp, cargo). Created `CompanyDashboard.tsx` (job management, pipeline, matches) and `CandidatePortal.tsx` (profile view, assessment trigger). Role-based routing in App.tsx. Auth middleware protects API routes with role checks. Candidate registration auto-creates linked `candidates` record. Neon border micro-interactions on valid form fields.
 - **2026-02-21:** Enhanced CandidateCard with `generateBehavioralHub` function providing practical day-to-day behavioral insights (potency zones, attention points, daily behavior analysis). Added 20 sub-traits grouped grid display in Hub Comportamental tab. Added prestige badge system for Arena 85%+ candidates with crown icon and amber gradients across all card variants.
 - **2026-02-21:** Added Arena de Decisão module — a gamified scenario-based assessment with branching choices tailored to 3 role categories (SDR/Hunter, Closer/AE, Gestor/Líder). Includes 15 scenarios (5 per category) in `services/arenaScenarios.ts`, shuffled response options, XP progress bars, and tier reveals. Arena data stored in `arena_submission` JSONB column in DB. Added AI cross-reference feedback (`generateArenaFeedback` in `aiSimulation.ts`) that identifies GAPs between Big Five psychometric scores and Arena simulation performance. CandidateDossier now shows Arena results with per-scenario tier badges and dark-panel AI analysis. Onboarding flow restructured to 5 steps: Profile → Big Five → Arena → Audio Challenge → Success.
 - **2026-02-21:** Integrated PostgreSQL database for persistent storage. Created `db.ts` with full CRUD operations for jobs, candidates, and applications. Added REST API endpoints in `server.ts`. Frontend now loads data from API on mount and persists all changes (create/update job, create/update candidate, pipeline moves, invites). Database auto-seeds from mock data on first startup. Added dashboard stats endpoint.
