@@ -1,16 +1,26 @@
 import React from 'react';
 
 interface BigFiveRadarProps {
-  data: {
+  data?: {
     openness: number;
     conscientiousness: number;
     extraversion: number;
     agreeableness: number;
     stability: number;
   };
+  scores?: {
+    openness: number;
+    conscientiousness: number;
+    extraversion: number;
+    agreeableness: number;
+    stability: number;
+  };
+  size?: number;
 }
 
-export const BigFiveRadar: React.FC<BigFiveRadarProps> = ({ data }) => {
+export const BigFiveRadar: React.FC<BigFiveRadarProps> = ({ data: dataProp, scores, size: _size }) => {
+  const data = dataProp || scores;
+  if (!data) return null;
   // Strategy: Massive SVG container (320px) with a controlled chart radius (70px).
   // This leaves (160 - 70) = 90px of margin ON EACH SIDE specifically for labels.
   const size = 320; 

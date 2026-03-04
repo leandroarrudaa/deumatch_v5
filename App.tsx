@@ -186,9 +186,13 @@ const App: React.FC = () => {
   }, [authToken]);
 
   useEffect(() => {
-    if (authToken && authUser && authUser.userRole === 'admin') loadData();
-    else if (authToken && authUser && authUser.userRole !== 'admin') setIsLoading(false);
-  }, [authToken, authUser, loadData]);
+    if (!authUser || !authToken) return;
+    if (authUser.userRole === 'admin') {
+      loadData();
+    } else {
+      setIsLoading(false);
+    }
+  }, [authUser, authToken, loadData]);
 
   // Load States on mount
   useEffect(() => {
@@ -583,12 +587,12 @@ const App: React.FC = () => {
     return <CandidatePortal authUser={authUser} authToken={authToken!} onLogout={handleLogout} />;
   }
 
-  if (isLoading && authUser) {
+  if (isLoading && authUser && authUser.userRole === 'admin') {
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-50">
+      <div className="h-screen flex items-center justify-center bg-slate-950">
         <div className="text-center">
-          <div className="w-12 h-12 bg-brand-gradient rounded-xl flex items-center justify-center font-bold text-white text-2xl mx-auto mb-4 animate-pulse">D</div>
-          <p className="text-slate-500 text-sm">Carregando DeuMatch...</p>
+          <div className="w-14 h-14 bg-gradient-to-br from-[#FF7F47] to-[#FF0072] rounded-2xl flex items-center justify-center font-bold text-white text-2xl mx-auto mb-4 animate-pulse shadow-lg shadow-orange-500/20">D</div>
+          <p className="text-white/40 text-sm font-medium">Carregando DeuMatch...</p>
         </div>
       </div>
     );

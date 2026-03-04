@@ -1,0 +1,28 @@
+Erro ao carregar plataforma Deu Match
+
+"
+(index):64 cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation
+(anonymous) @ (index):64Understand this warning
+react-dom_client.js?v=63a29f9c:20103 Download the React DevTools for a better development experience: https://react.dev/link/react-devtools
+/favicon.ico:1  Failed to load resource: the server responded with a status of 404 (Not Found)Understand this error
+client:802 WebSocket connection to 'wss://63a5e8c2-be47-424a-ba14-985e145a5f61-00-3k8fi0thdpjcc.kirk.replit.dev:24678/?token=oyGU-Cl_eCq1' failed: 
+createConnection @ client:802Understand this error
+client:841 [vite] failed to connect to websocket (Error: WebSocket closed without opened.). 
+connect @ client:841Understand this error
+client:454 Uncaught (in promise) Error: WebSocket closed without opened.
+    at WebSocket.<anonymous> (client:454:22)Understand this error
+BigFiveRadar.tsx:22 Uncaught TypeError: Cannot read properties of undefined (reading 'openness')
+    at BigFiveRadar (BigFiveRadar.tsx:22:38)
+    at Object.react_stack_bottom_frame (react-dom_client.js?v=63a29f9c:18509:20)
+    at renderWithHooks (react-dom_client.js?v=63a29f9c:5654:24)
+    at updateFunctionComponent (react-dom_client.js?v=63a29f9c:7475:21)
+    at beginWork (react-dom_client.js?v=63a29f9c:8525:20)
+    at runWithFiberInDEV (react-dom_client.js?v=63a29f9c:997:72)
+    at performUnitOfWork (react-dom_client.js?v=63a29f9c:12561:98)
+    at workLoopSync (react-dom_client.js?v=63a29f9c:12424:43)
+    at renderRootSync (react-dom_client.js?v=63a29f9c:12408:13)
+    at performWorkOnRoot (react-dom_client.js?v=63a29f9c:11827:37)Understand this error
+react-dom_client.js?v=63a29f9c:6966 An error occurred in the <BigFiveRadar> component.
+
+Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error 
